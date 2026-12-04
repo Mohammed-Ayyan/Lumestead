@@ -1,0 +1,817 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/providers.dart';
+import '../../core/config/app_config.dart';
+import '../../design_system/components/pixora_button.dart';
+import '../../design_system/components/pixora_cards.dart';
+import '../../design_system/components/pixora_dialog.dart';
+import '../../design_system/components/pixora_icon_button.dart';
+import '../../design_system/components/pixora_input.dart';
+import '../../design_system/components/pixora_skeleton.dart';
+import '../../design_system/components/pixora_state_view.dart';
+import '../../design_system/icons/pixora_icons.dart';
+import '../../design_system/theme/pixora_theme.dart';
+import '../../design_system/tokens/pixora_spacing.dart';
+import '../../domain/models/media_item.dart';
+
+class LibraryScreen extends ConsumerStatefulWidget {
+  const LibraryScreen({
+    super.key,
+    this.favoritesOnlyView = false,
+    this.timelineMode = false,
+  });
+
+  final bool favoritesOnlyView;
+  final bool timelineMode;
+
+  @override
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = ref.read(searchQueryProvider);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final simState = ref.watch(simulatedLibraryStateProvider);
+    final libraryAsync = ref.watch(libraryControllerProvider);
+    final layoutMode = ref.watch(galleryLayoutModeProvider);
+    final sortOrder = ref.watch(gallerySortOrderProvider);
+    final activeFilter = ref.watch(mediaFilterProvider);
+    final selectedIds = ref.watch(selectedMediaIdsProvider);
+    final canWrite = ref.watch(storageProvider).capabilities.canWrite;
+
+    if (simState != SimulatedLibraryState.normal) {
+      return _buildSimulatedState(context, simState);
+    }
+
+    return libraryAsync.when(
+      loading: () => _buildLoadingSkeleton(context),
+      error: (err, _) => PixoraStateView(
+        kind: PixoraStateKind.error,
+        title: 'Unable to load repository',
+        message:
+            'Check your connection or repository permissions and try again.',
+        primaryActionLabel: 'Retry sync',
+        onPrimaryAction: () =>
+            ref.read(libraryControllerProvider.notifier).refresh(),
+      ),
+      data: (snapshot) {
+        if (snapshot == null) {
+          return const PixoraStateView(
+            kind: PixoraStateKind.empty,
+            title: 'No repository connected',
+            message:
+                'Select or connect a GitHub repository to browse your library.',
+          );
+        }
+
+        var items = ref.watch(filteredLibraryItemsProvider);
+        if (widget.favoritesOnlyView) {
+          items = items.where((m) => m.isFavorite).toList(growable: false);
+        }
+
+        final photoCount = items
+            .where((m) => m.mediaType == MediaType.image)
+            .length;
+        final videoCount = items
+            .where((m) => m.mediaType == MediaType.video)
+            .length;
+
+        final heading = widget.favoritesOnlyView
+            ? 'Favourites'
+            : (widget.timelineMode ? 'Timeline' : 'All Memories');
+
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.slash): () {
+              _searchFocusNode.requestFocus();
+            },
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (selectedIds.isNotEmpty) {
+                ref.read(selectedMediaIdsProvider.notifier).clear();
+              }
+            },
+          },
+          child: Focus(
+            autofocus: false,
+            child: Stack(
+              children: [
+                CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg,
+                          PixoraSpacing.lg,
+                          theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg,
+                          PixoraSpacing.md,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _HeaderRow(
+                              heading: heading,
+                              subtitle:
+                                  '$photoCount photos · $videoCount videos · ${snapshot.repository.fullName}',
+                              isReadOnly: !canWrite,
+                              layoutMode: layoutMode,
+                              sortOrder: sortOrder,
+                              onToggleLayout: () {
+                                ref
+                                    .read(galleryLayoutModeProvider.notifier)
+                                    .setMode(
+                                      layoutMode == GalleryLayoutMode.justified
+                                          ? GalleryLayoutMode.uniform
+                                          : GalleryLayoutMode.justified,
+                                    );
+                              },
+                              onSortChanged: (val) => ref
+                                  .read(gallerySortOrderProvider.notifier)
+                                  .setSort(val),
+                            ),
+                            const SizedBox(height: PixoraSpacing.md),
+                            Wrap(
+                              spacing: PixoraSpacing.sm,
+                              runSpacing: PixoraSpacing.sm,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: theme.isCompact
+                                      ? double.infinity
+                                      : 340,
+                                  child: PixoraSearchField(
+                                    controller: _searchController,
+                                    focusNode: _searchFocusNode,
+                                    onChanged: (v) => ref
+                                        .read(searchQueryProvider.notifier)
+                                        .setQuery(v),
+                                    onClear: () => ref
+                                        .read(searchQueryProvider.notifier)
+                                        .setQuery(''),
+                                  ),
+                                ),
+                                if (!widget.favoritesOnlyView)
+                                  _FilterStrip(
+                                    active: activeFilter,
+                                    onSelect: (f) => ref
+                                        .read(mediaFilterProvider.notifier)
+                                        .setFilter(f),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: PixoraStateView(
+                          kind: PixoraStateKind.empty,
+                          title: widget.favoritesOnlyView
+                              ? 'No favourites yet'
+                              : 'No matching memories',
+                          message: widget.favoritesOnlyView
+                              ? 'Mark photographs or clips as favourites to curate them here.'
+                              : 'Try clearing your search query or switching media filters.',
+                          primaryActionLabel: 'Reset filters',
+                          onPrimaryAction: () {
+                            _searchController.clear();
+                            ref.read(searchQueryProvider.notifier).setQuery('');
+                            ref
+                                .read(mediaFilterProvider.notifier)
+                                .setFilter(MediaFilterType.all);
+                          },
+                        ),
+                      )
+                    else
+                      ..._buildTimelineSlivers(
+                        context: context,
+                        items: items,
+                        layoutMode: layoutMode,
+                        selectedIds: selectedIds,
+                        canWrite: canWrite,
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ],
+                ),
+                if (selectedIds.isNotEmpty)
+                  Positioned(
+                    left: PixoraSpacing.md,
+                    right: PixoraSpacing.md,
+                    bottom: PixoraSpacing.md,
+                    child: Center(
+                      child: PixoraSelectionBar(
+                        selectedCount: selectedIds.length,
+                        canWrite: canWrite,
+                        onClear: () =>
+                            ref.read(selectedMediaIdsProvider.notifier).clear(),
+                        onFavoriteSelected: () async {
+                          await ref
+                              .read(libraryControllerProvider.notifier)
+                              .favoriteIds(selectedIds);
+                          ref
+                              .read(toastQueueProvider.notifier)
+                              .show(
+                                'Updated favourites',
+                                tone: PixoraToastTone.success,
+                              );
+                          ref.read(selectedMediaIdsProvider.notifier).clear();
+                        },
+                        onAddToAlbum: () => _openAddToAlbumSheet(
+                          context,
+                          items
+                              .where((m) => selectedIds.contains(m.id))
+                              .toList(),
+                        ),
+                        onDeleteSelected: () => _confirmDelete(
+                          context,
+                          items
+                              .where((m) => selectedIds.contains(m.id))
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (widget.timelineMode && items.isNotEmpty && !theme.isCompact)
+                  Positioned(
+                    right: PixoraSpacing.sm,
+                    top: 160,
+                    child: _YearJumpRail(
+                      years: items
+                          .map((m) => m.capturedAt.year)
+                          .toSet()
+                          .toList(),
+                      onSelectYear: (yr) {
+                        ref
+                            .read(toastQueueProvider.notifier)
+                            .show('Filtered timeline focus: $yr');
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildTimelineSlivers({
+    required BuildContext context,
+    required List<MediaItem> items,
+    required GalleryLayoutMode layoutMode,
+    required Set<String> selectedIds,
+    required bool canWrite,
+  }) {
+    final theme = PixoraTheme.of(context);
+    final horizontalPad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+
+    // Group items by Month Year
+    final groups = <String, List<MediaItem>>{};
+    for (final item in items) {
+      final key =
+          '${_monthName(item.capturedAt.month)} ${item.capturedAt.year}';
+      groups.putIfAbsent(key, () => []).add(item);
+    }
+
+    final slivers = <Widget>[];
+    for (final entry in groups.entries) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              PixoraSpacing.md,
+              horizontalPad,
+              PixoraSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Text(entry.key, style: theme.typography.titleMedium),
+                const SizedBox(width: PixoraSpacing.xs),
+                Text('${entry.value.length}', style: theme.typography.caption),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      slivers.add(
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.crossAxisExtent;
+              final columns = theme.isCompact
+                  ? (layoutMode == GalleryLayoutMode.uniform ? 3 : 2)
+                  : (width / 230).floor().clamp(3, 6);
+
+              return SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: PixoraSpacing.xs,
+                  mainAxisSpacing: PixoraSpacing.xs,
+                  childAspectRatio: layoutMode == GalleryLayoutMode.uniform
+                      ? 1.0
+                      : 1.18,
+                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final item = entry.value[index];
+                  return PixoraMediaTile(
+                    item: item,
+                    isSelected: selectedIds.contains(item.id),
+                    selectionMode: selectedIds.isNotEmpty,
+                    onOpen: () => context.push('/viewer/${item.id}'),
+                    onToggleSelect: () => ref
+                        .read(selectedMediaIdsProvider.notifier)
+                        .toggle(item.id),
+                    onToggleFavorite: canWrite
+                        ? () => ref
+                              .read(libraryControllerProvider.notifier)
+                              .toggleFavorite(item)
+                        : null,
+                    onSecondaryTap: (pos) =>
+                        _showItemContextMenu(context, pos, item, canWrite),
+                  );
+                }, childCount: entry.value.length),
+              );
+            },
+          ),
+        ),
+      );
+    }
+    return slivers;
+  }
+
+  void _showItemContextMenu(
+    BuildContext context,
+    Offset pos,
+    MediaItem item,
+    bool canWrite,
+  ) {
+    showPixoraContextMenu(
+      context: context,
+      globalPosition: pos,
+      title: item.fileName,
+      actions: [
+        PixoraContextMenuAction(
+          label: 'Open in Viewer',
+          icon: PixoraIcons.fullscreen,
+          onTap: () => context.push('/viewer/${item.id}'),
+        ),
+        if (canWrite)
+          PixoraContextMenuAction(
+            label: item.isFavorite ? 'Remove Favourite' : 'Favourite',
+            icon: item.isFavorite
+                ? PixoraIcons.favoritesFilled
+                : PixoraIcons.favorites,
+            onTap: () => ref
+                .read(libraryControllerProvider.notifier)
+                .toggleFavorite(item),
+          ),
+        if (canWrite)
+          PixoraContextMenuAction(
+            label: 'Add to Album',
+            icon: PixoraIcons.albums,
+            onTap: () => _openAddToAlbumSheet(context, [item]),
+          ),
+        PixoraContextMenuAction(
+          label: 'Select Item',
+          icon: PixoraIcons.selectAll,
+          onTap: () =>
+              ref.read(selectedMediaIdsProvider.notifier).toggle(item.id),
+        ),
+        if (canWrite)
+          PixoraContextMenuAction(
+            label: 'Delete',
+            icon: PixoraIcons.delete,
+            isDestructive: true,
+            onTap: () => _confirmDelete(context, [item]),
+          ),
+      ],
+    );
+  }
+
+  void _openAddToAlbumSheet(BuildContext context, List<MediaItem> targets) {
+    final snapshot = ref.read(libraryControllerProvider).value;
+    if (snapshot == null) return;
+    final curated = snapshot.albums
+        .where((a) => a.kind.name == 'curated')
+        .toList();
+
+    showPixoraSheet<void>(
+      context: context,
+      title: 'Add ${targets.length} item(s) to album',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final album in curated)
+            Padding(
+              padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
+              child: PixoraButton(
+                label: album.name,
+                leadingIcon: PixoraIcons.albums,
+                variant: PixoraButtonVariant.secondary,
+                expand: true,
+                onPressed: () async {
+                  Navigator.of(context).pop();
+                  await ref
+                      .read(libraryControllerProvider.notifier)
+                      .addItemsToAlbum(album.id, targets);
+                  ref.read(selectedMediaIdsProvider.notifier).clear();
+                  ref
+                      .read(toastQueueProvider.notifier)
+                      .show(
+                        'Added to "${album.name}"',
+                        tone: PixoraToastTone.success,
+                      );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context, List<MediaItem> targets) {
+    final theme = PixoraTheme.of(context);
+    final requiresMassConfirm =
+        targets.length > AppConfig.massDeleteConfirmThreshold;
+
+    showPixoraDialog<void>(
+      context: context,
+      title: 'Delete ${targets.length} file(s)?',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'This removes the selected file(s) from the current branch in a new commit. Note: Git history preserves older commits and blobs; PIXORA never rewrites history.',
+            style: theme.typography.bodyMedium,
+          ),
+          const SizedBox(height: PixoraSpacing.sm),
+          for (final t in targets.take(5))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text('• ${t.path}', style: theme.typography.caption),
+            ),
+          if (targets.length > 5)
+            Text(
+              '…and ${targets.length - 5} more file(s)',
+              style: theme.typography.caption,
+            ),
+          if (requiresMassConfirm) ...[
+            const SizedBox(height: PixoraSpacing.sm),
+            Text(
+              'Mass-delete safeguard active (> ${AppConfig.massDeleteConfirmThreshold} items).',
+              style: theme.typography.caption.copyWith(
+                color: theme.colors.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        PixoraButton(
+          label: 'Cancel',
+          variant: PixoraButtonVariant.secondary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        PixoraButton(
+          label: 'Delete from branch',
+          variant: PixoraButtonVariant.danger,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            final ids = targets.map((e) => e.id).toSet();
+            await ref.read(libraryControllerProvider.notifier).deleteByIds(ids);
+            ref.read(selectedMediaIdsProvider.notifier).clear();
+            ref
+                .read(toastQueueProvider.notifier)
+                .show(
+                  'Deleted ${targets.length} item(s) from branch',
+                  tone: PixoraToastTone.warning,
+                );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLoadingSkeleton(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final cols = theme.isCompact ? 2 : (theme.isMedium ? 3 : 5);
+    return Padding(
+      padding: EdgeInsets.all(pad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const PixoraSkeleton(width: 220, height: 28),
+          const SizedBox(height: PixoraSpacing.xs),
+          const PixoraSkeleton(width: 300, height: 16),
+          const SizedBox(height: PixoraSpacing.lg),
+          Expanded(
+            child: GridView.builder(
+              itemCount: 15,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: PixoraSpacing.xs,
+                mainAxisSpacing: PixoraSpacing.xs,
+                childAspectRatio: 1.15,
+              ),
+              itemBuilder: (_, _) => const PixoraSkeleton(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSimulatedState(
+    BuildContext context,
+    SimulatedLibraryState simState,
+  ) {
+    if (simState == SimulatedLibraryState.loading) {
+      return _buildLoadingSkeleton(context);
+    }
+
+    void reset() => ref
+        .read(simulatedLibraryStateProvider.notifier)
+        .setStateValue(SimulatedLibraryState.normal);
+
+    return switch (simState) {
+      SimulatedLibraryState.empty => PixoraStateView(
+        kind: PixoraStateKind.empty,
+        title: 'This repository has no photos yet',
+        message: 'Drag and drop photos or select a folder containing JPEG, PNG, WebP, HEIC, or MP4 files.',
+        primaryActionLabel: 'Return to demo library',
+        onPrimaryAction: reset,
+      ),
+      SimulatedLibraryState.error => PixoraStateView(
+        kind: PixoraStateKind.error,
+        title: 'Tree sync failed',
+        message: 'GitHub returned an unexpected response while reading the repository tree.',
+        primaryActionLabel: 'Retry sync',
+        onPrimaryAction: reset,
+      ),
+      SimulatedLibraryState.offline => PixoraStateView(
+        kind: PixoraStateKind.offline,
+        title: 'You are offline',
+        message: 'Showing cached local index metadata only. Full-resolution originals require connectivity.',
+        primaryActionLabel: 'Reconnect',
+        onPrimaryAction: reset,
+      ),
+      SimulatedLibraryState.rateLimited => PixoraStateView(
+        kind: PixoraStateKind.rateLimited,
+        title: 'GitHub rate limit reached',
+        message: 'PIXORA paused background requests to honour Retry-After headers. Cached browsing remains available.',
+        primaryActionLabel: 'Resume library',
+        onPrimaryAction: reset,
+      ),
+      SimulatedLibraryState.conflict => PixoraStateView(
+        kind: PixoraStateKind.conflict,
+        title: 'Concurrent `.pixora/` update detected',
+        message: 'Another client updated this branch while syncing album membership. Review or merge cleanly.',
+        primaryActionLabel: 'Merge & continue',
+        onPrimaryAction: reset,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+  }
+}
+
+class _HeaderRow extends StatelessWidget {
+  const _HeaderRow({
+    required this.heading,
+    required this.subtitle,
+    required this.isReadOnly,
+    required this.layoutMode,
+    required this.sortOrder,
+    required this.onToggleLayout,
+    required this.onSortChanged,
+  });
+
+  final String heading;
+  final String subtitle;
+  final bool isReadOnly;
+  final GalleryLayoutMode layoutMode;
+  final GallerySortOrder sortOrder;
+  final VoidCallback onToggleLayout;
+  final ValueChanged<GallerySortOrder> onSortChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(heading, style: theme.typography.displayHero),
+        const SizedBox(height: 2),
+        Text(
+          isReadOnly ? '$subtitle · Read-only' : subtitle,
+          style: theme.typography.caption,
+        ),
+      ],
+    );
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PixoraIconButton(
+          icon: layoutMode == GalleryLayoutMode.justified
+              ? PixoraIcons.gridUniform
+              : PixoraIcons.gridMasonry,
+          tooltip: layoutMode == GalleryLayoutMode.justified
+              ? 'Switch to square grid'
+              : 'Switch to editorial grid',
+          variant: PixoraIconButtonVariant.tonal,
+          onPressed: onToggleLayout,
+        ),
+        const SizedBox(width: PixoraSpacing.xs),
+        PixoraDropdown<GallerySortOrder>(
+          label: 'Sort library',
+          value: sortOrder,
+          options: const [
+            PixoraDropdownOption(
+              value: GallerySortOrder.newestFirst,
+              label: 'Newest first',
+            ),
+            PixoraDropdownOption(
+              value: GallerySortOrder.oldestFirst,
+              label: 'Oldest first',
+            ),
+            PixoraDropdownOption(
+              value: GallerySortOrder.nameAsc,
+              label: 'Filename A–Z',
+            ),
+            PixoraDropdownOption(
+              value: GallerySortOrder.largestFirst,
+              label: 'Largest files',
+            ),
+          ],
+          onChanged: onSortChanged,
+        ),
+      ],
+    );
+
+    if (theme.isCompact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          titleBlock,
+          const SizedBox(height: PixoraSpacing.sm),
+          controls,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: titleBlock),
+        const SizedBox(width: PixoraSpacing.md),
+        controls,
+      ],
+    );
+  }
+}
+
+class _FilterStrip extends StatelessWidget {
+  const _FilterStrip({required this.active, required this.onSelect});
+
+  final MediaFilterType active;
+  final ValueChanged<MediaFilterType> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final colors = theme.colors;
+    const labels = {
+      MediaFilterType.all: 'All',
+      MediaFilterType.photos: 'Photos',
+      MediaFilterType.videos: 'Videos',
+      MediaFilterType.favorites: 'Favourites',
+    };
+
+    return Wrap(
+      spacing: PixoraSpacing.xs,
+      runSpacing: PixoraSpacing.xs,
+      children: [
+        for (final entry in labels.entries)
+          GestureDetector(
+            onTap: () => onSelect(entry.key),
+            child: Container(
+              constraints: const BoxConstraints(
+                minWidth: PixoraSizes.minTouchTarget,
+                minHeight: PixoraSizes.minTouchTarget,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: PixoraSpacing.sm,
+                vertical: PixoraSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: active == entry.key
+                    ? colors.accentPrimarySubtle
+                    : colors.surface,
+                borderRadius: PixoraRadius.pillAll,
+                border: Border.all(
+                  color: active == entry.key
+                      ? colors.accentPrimary
+                      : colors.hairline,
+                ),
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  entry.value,
+                  style: theme.typography.labelMedium.copyWith(
+                    color: active == entry.key
+                        ? colors.accentPrimary
+                        : colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _YearJumpRail extends StatelessWidget {
+  const _YearJumpRail({required this.years, required this.onSelectYear});
+
+  final List<int> years;
+  final ValueChanged<int> onSelectYear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final colors = theme.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: PixoraSpacing.xs,
+        vertical: PixoraSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.92),
+        borderRadius: PixoraRadius.pillAll,
+        border: Border.all(color: colors.hairline),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final y in years)
+            GestureDetector(
+              onTap: () => onSelectYear(y),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                child: Text('$y', style: theme.typography.micro),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+String _monthName(int month) {
+  const names = [
+    '',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  return names[month.clamp(1, 12)];
+}

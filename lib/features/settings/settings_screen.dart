@@ -1,0 +1,294 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/providers.dart';
+import '../../core/config/app_config.dart';
+import '../../design_system/components/pixora_button.dart';
+import '../../design_system/icons/pixora_icons.dart';
+import '../../design_system/theme/pixora_theme.dart';
+import '../../design_system/tokens/pixora_spacing.dart';
+import '../repositories/repositories_sheet.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _stripLocationExif = true;
+  bool _commitRepoThumbs = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final colors = theme.colors;
+    final brightness = ref.watch(brightnessProvider);
+    final layoutMode = ref.watch(galleryLayoutModeProvider);
+    final activeRepo = ref.watch(activeRepositoryProvider);
+    final capabilities = ref.watch(storageProvider).capabilities;
+    final simState = ref.watch(simulatedLibraryStateProvider);
+    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(pad),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Settings', style: theme.typography.displayHero),
+              const SizedBox(height: 4),
+              Text(
+                '${AppConfig.appName} · ${AppConfig.tagline}',
+                style: theme.typography.caption,
+              ),
+              const SizedBox(height: PixoraSpacing.lg),
+              _SettingsSection(
+                title: 'Storage & Privacy',
+                children: [
+                  _SettingsTile(
+                    title: 'Active Repository',
+                    subtitle: activeRepo == null
+                        ? 'None selected'
+                        : '${activeRepo.fullName} (${activeRepo.isPublic ? 'Public' : 'Private'})',
+                    trailing: PixoraButton(
+                      label: 'Switch',
+                      variant: PixoraButtonVariant.secondary,
+                      onPressed: () => showRepositoryPickerSheet(context, ref),
+                    ),
+                  ),
+                  _SettingsTile(
+                    title: 'Storage Provider',
+                    subtitle: capabilities.isReadOnlyPreview
+                        ? '${capabilities.providerLabel} · Read-only preview mode'
+                        : '${capabilities.providerLabel} · 100 MiB per-file Git limit · 1–5 GB recommended repo size',
+                  ),
+                  _SettingsTile(
+                    title: 'Strip GPS Location EXIF on Upload',
+                    subtitle: 'Recommended on by default to prevent accidental location disclosure.',
+                    trailing: PixoraButton(
+                      label: _stripLocationExif ? 'Enabled' : 'Disabled',
+                      variant: _stripLocationExif
+                          ? PixoraButtonVariant.primary
+                          : PixoraButtonVariant.secondary,
+                      onPressed: () => setState(
+                        () => _stripLocationExif = !_stripLocationExif,
+                      ),
+                    ),
+                  ),
+                  _SettingsTile(
+                    title: 'Commit `.pixora/thumbs/` (Opt-In)',
+                    subtitle: _commitRepoThumbs
+                        ? 'Generates 512px WebP thumbnails in repo for fast multi-device browsing.'
+                        : 'Local-only LRU thumbnail cache (default, keeps repository lean).',
+                    trailing: PixoraButton(
+                      label: _commitRepoThumbs ? 'Repo + Local' : 'Local Only',
+                      variant: PixoraButtonVariant.secondary,
+                      onPressed: () => setState(
+                        () => _commitRepoThumbs = !_commitRepoThumbs,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: PixoraSpacing.lg),
+              _SettingsSection(
+                title: 'Appearance & Gallery',
+                children: [
+                  _SettingsTile(
+                    title: 'Theme Mode',
+                    subtitle: brightness == Brightness.dark
+                        ? 'Studio Dark (#17191B)'
+                        : 'Gallery Light (#F4F3EF)',
+                    trailing: PixoraButton(
+                      label: brightness == Brightness.dark
+                          ? 'Switch to Light'
+                          : 'Switch to Dark',
+                      leadingIcon: brightness == Brightness.dark
+                          ? PixoraIcons.lightMode
+                          : PixoraIcons.darkMode,
+                      variant: PixoraButtonVariant.secondary,
+                      onPressed: () =>
+                          ref.read(brightnessProvider.notifier).toggle(),
+                    ),
+                  ),
+                  _SettingsTile(
+                    title: 'Gallery Grid Style',
+                    subtitle: layoutMode == GalleryLayoutMode.justified
+                        ? 'Editorial justified cards'
+                        : 'Uniform square grid',
+                    trailing: PixoraButton(
+                      label: layoutMode == GalleryLayoutMode.justified
+                          ? 'Editorial'
+                          : 'Uniform',
+                      variant: PixoraButtonVariant.secondary,
+                      onPressed: () {
+                        ref
+                            .read(galleryLayoutModeProvider.notifier)
+                            .setMode(
+                              layoutMode == GalleryLayoutMode.justified
+                                  ? GalleryLayoutMode.uniform
+                                  : GalleryLayoutMode.justified,
+                            );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: PixoraSpacing.lg),
+              _SettingsSection(
+                title: 'Design System & State QA',
+                children: [
+                  _SettingsTile(
+                    title: 'Component Catalogue',
+                    subtitle: 'Inspect every token, WCAG contrast badge, and 7-state component.',
+                    trailing: PixoraButton(
+                      label: 'Open catalogue',
+                      leadingIcon: PixoraIcons.palette,
+                      onPressed: () => context.go('/catalogue'),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: PixoraSpacing.xs),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Simulate Library State (Phase 1 QA)',
+                          style: theme.typography.labelMedium,
+                        ),
+                        const SizedBox(height: PixoraSpacing.xs),
+                        Wrap(
+                          spacing: PixoraSpacing.xs,
+                          runSpacing: PixoraSpacing.xs,
+                          children: [
+                            for (final s in SimulatedLibraryState.values)
+                              PixoraButton(
+                                label: s.name,
+                                variant: simState == s
+                                    ? PixoraButtonVariant.primary
+                                    : PixoraButtonVariant.secondary,
+                                onPressed: () {
+                                  ref
+                                      .read(
+                                        simulatedLibraryStateProvider.notifier,
+                                      )
+                                      .setStateValue(s);
+                                  context.go('/');
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: PixoraSpacing.lg),
+              Container(
+                padding: const EdgeInsets.all(PixoraSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: PixoraRadius.mdAll,
+                  border: Border.all(color: colors.hairline),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      PixoraIcons.shield,
+                      size: PixoraSizes.iconMd,
+                      color: colors.accentPrimary,
+                    ),
+                    const SizedBox(width: PixoraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Telemetry is off by default. Media and tokens never leave your device except to your configured GitHub repository.',
+                        style: theme.typography.caption,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: PixoraSpacing.xxl),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    final colors = theme.colors;
+    return Container(
+      padding: const EdgeInsets.all(PixoraSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: PixoraRadius.mdAll,
+        border: Border.all(color: colors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.typography.titleMedium),
+          const SizedBox(height: PixoraSpacing.sm),
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Container(
+                height: PixoraSizes.borderHairline,
+                margin: const EdgeInsets.symmetric(vertical: PixoraSpacing.sm),
+                color: colors.hairline,
+              ),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PixoraTheme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.typography.labelMedium),
+              const SizedBox(height: 2),
+              Text(subtitle, style: theme.typography.caption),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: PixoraSpacing.md),
+          trailing!,
+        ],
+      ],
+    );
+  }
+}

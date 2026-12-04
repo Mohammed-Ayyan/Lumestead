@@ -1,0 +1,89 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pixora/app/app.dart';
+import 'package:pixora/app/providers.dart';
+
+void main() {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(size: size),
+        child: const ProviderScope(child: PixoraApp()),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'public repository selection triggers blocking EXIF privacy gate',
+    (tester) async {
+      await pumpApp(tester);
+
+      // Open repo picker from sidebar footer
+      await tester.tap(find.text('studio-pixora/memories-archive'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connected Repositories'), findsOneWidget);
+      await tester.tap(find.text('studio-pixora/field-notes-public'));
+      await tester.pumpAndSettle();
+
+      // Blocking warning must appear
+      expect(find.text('Public Repository Warning'), findsOneWidget);
+      expect(find.textContaining('world-readable'), findsOneWidget);
+
+      // Cancel keeps private repo active
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Public Repository Warning'), findsNothing);
+
+      // Confirm switches to public repo
+      await tester.tap(find.text('studio-pixora/field-notes-public'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I understand, open public repo'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('studio-pixora/field-notes-public'),
+        findsWidgets,
+      );
+    },
+  );
+
+  testWidgets('all simulated QA states render cleanly', (tester) async {
+    await pumpApp(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PixoraApp)),
+    );
+
+    for (final s in [
+      SimulatedLibraryState.empty,
+      SimulatedLibraryState.error,
+      SimulatedLibraryState.offline,
+      SimulatedLibraryState.rateLimited,
+      SimulatedLibraryState.conflict,
+    ]) {
+      container.read(simulatedLibraryStateProvider.notifier).setStateValue(s);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    container
+        .read(simulatedLibraryStateProvider.notifier)
+        .setStateValue(SimulatedLibraryState.normal);
+    await tester.pumpAndSettle();
+  });
+}
