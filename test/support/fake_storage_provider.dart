@@ -1,18 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
+import 'package:lumestead/core/config/app_config.dart';
+import 'package:lumestead/data/providers/storage_provider.dart';
+import 'package:lumestead/domain/models/album.dart';
+import 'package:lumestead/domain/models/media_item.dart';
 
-import '../../core/config/app_config.dart';
-import '../../core/utils/git_blob_hash.dart';
-import '../../domain/models/album.dart';
-import '../../domain/models/media_item.dart';
-import 'storage_provider.dart';
-
-/// Realistic mock [StorageProvider] backed by bundled CC0 / Public Domain
-/// photography & video assets.
+/// Hermetic test-only [StorageProvider] backed by `tools/seed_assets/` on disk.
 ///
-/// Swapped cleanly for `GitHubStorageProvider` in Phase 2 without modifying UI
-/// or view-models.
+/// Strictly confined to `test/support/` so production builds contain zero
+/// fake accounts, demo repositories, or bundled media assets.
 class FakeStorageProvider implements StorageProvider {
   FakeStorageProvider({
     this.readOnlyPreview = false,
@@ -24,8 +22,8 @@ class FakeStorageProvider implements StorageProvider {
 
   final List<RepositoryDescriptor> _repos = const [
     RepositoryDescriptor(
-      id: 'repo-demo-private',
-      owner: 'studio-lumestead',
+      id: 'repo-test-private',
+      owner: 'test-owner',
       name: 'memories-archive',
       defaultBranch: 'main',
       visibility: RepositoryVisibility.privateRepo,
@@ -33,8 +31,8 @@ class FakeStorageProvider implements StorageProvider {
       hasLumesteadMetadata: true,
     ),
     RepositoryDescriptor(
-      id: 'repo-demo-public',
-      owner: 'studio-lumestead',
+      id: 'repo-test-public',
+      owner: 'test-owner',
       name: 'field-notes-public',
       defaultBranch: 'main',
       visibility: RepositoryVisibility.publicRepo,
@@ -45,106 +43,97 @@ class FakeStorageProvider implements StorageProvider {
 
   final Map<String, List<MediaItem>> _repoItems = {};
   final Map<String, List<Album>> _repoAlbums = {};
+  final Map<String, String> _assetPathByItemId = {};
   bool _initialized = false;
 
   @override
   StorageCapabilities get capabilities => StorageCapabilities(
-    providerId: 'demo-local',
-    providerLabel: 'Demo Archive (CC0 Local)',
+    providerId: 'hermetic-test',
+    providerLabel: 'Hermetic Test Storage',
     canWrite: !readOnlyPreview,
     isReadOnlyPreview: readOnlyPreview,
     maxFileSizeBytes: AppConfig.maxUploadFileBytes,
     supportsRangeRequests: true,
   );
 
-  static String? _cachedCatalogJson;
-
   Future<void> _ensureSeeded() async {
     if (_initialized) return;
     _initialized = true;
 
-    final raw = _cachedCatalogJson ??= await rootBundle.loadString(
-      'assets/demo/demo_catalog.json',
-    );
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final photosJson = (decoded['photos'] as List<dynamic>? ?? const [])
-        .cast<Map<String, dynamic>>();
-    final videosJson = (decoded['videos'] as List<dynamic>? ?? const [])
-        .cast<Map<String, dynamic>>();
-
+    final catalogFile = File('tools/seed_assets/demo_catalog.json');
+    final root =
+        jsonDecode(catalogFile.readAsStringSync()) as Map<String, dynamic>;
+    final rawPhotos = (root['photos'] as List<dynamic>? ?? const []);
+    final rawVideos = (root['videos'] as List<dynamic>? ?? const []);
+    final allRaw = [...rawPhotos, ...rawVideos];
     final allItems = <MediaItem>[];
 
-    for (var i = 0; i < photosJson.length; i++) {
-      final p = photosJson[i];
-      final captured = DateTime.parse(p['capturedAt'] as String);
-      final fileName = p['fileName'] as String;
-      final year = captured.year;
-      final sha = GitBlobHash.computeGitBlobSha1(
-        Uint8List.fromList(utf8.encode('${p['id']}:$fileName')),
+    for (var i = 0; i < allRaw.length; i++) {
+      final map = allRaw[i] as Map<String, dynamic>;
+      final typeStr = map['mediaType'] as String? ?? 'image';
+      final mediaType = typeStr == 'video' ? MediaType.video : MediaType.image;
+      final rawAssetPath = (map['assetPath'] as String? ?? '').replaceFirst(
+        'assets/demo/',
+        'tools/seed_assets/',
       );
+      final rawPosterPath = (map['posterAssetPath'] as String? ?? '')
+          .replaceFirst('assets/demo/', 'tools/seed_assets/');
+      final id = map['id'] as String;
+      _assetPathByItemId[id] = mediaType == MediaType.video
+          ? rawPosterPath
+          : rawAssetPath;
+
+      final capturedAt = DateTime.parse(map['capturedAt'] as String).toUtc();
+      final fileName = map['fileName'] as String;
+      final folderPrefix = mediaType == MediaType.video
+          ? 'videos/${capturedAt.year}'
+          : 'photos/${capturedAt.year}';
+      final sha = 'aa${i.toRadixString(16).padLeft(38, '0')}';
+
       allItems.add(
         MediaItem(
-          id: p['id'] as String,
+          id: id,
           blobSha: sha,
-          path: 'photos/$year/$fileName',
+          path: '$folderPrefix/$fileName',
           fileName: fileName,
-          title: p['title'] as String,
-          mediaType: MediaType.image,
-          width: (p['width'] as num).toInt(),
-          height: (p['height'] as num).toInt(),
-          sizeBytes: (p['sizeBytes'] as num).toInt(),
-          capturedAt: captured,
-          exif: ExifSummary.fromJson(p),
+          title: map['title'] as String,
+          mediaType: mediaType,
+          width: (map['width'] as num).toInt(),
+          height: (map['height'] as num).toInt(),
+          sizeBytes: (map['sizeBytes'] as num).toInt(),
+          capturedAt: capturedAt,
+          durationMs: (map['durationMs'] as num?)?.toInt(),
+          codec: map['codec'] as String?,
+          exif: mediaType == MediaType.image
+              ? ExifSummary(
+                  cameraMake: map['cameraMake'] as String?,
+                  cameraModel: map['cameraModel'] as String?,
+                  lensModel: map['lensModel'] as String?,
+                  focalLengthMm: (map['focalLengthMm'] as num?)?.toDouble(),
+                  aperture: (map['aperture'] as num?)?.toDouble(),
+                  iso: (map['iso'] as num?)?.toInt(),
+                  shutterSpeed: map['shutterSpeed'] as String?,
+                )
+              : null,
           isFavorite: i % 5 == 0,
-          bundledAssetPath: p['assetPath'] as String,
-          license: p['license'] as String?,
-          author: p['author'] as String?,
+          license: map['license'] as String?,
+          author: map['author'] as String?,
         ),
       );
     }
-
-    for (var i = 0; i < videosJson.length; i++) {
-      final v = videosJson[i];
-      final captured = DateTime.parse(v['capturedAt'] as String);
-      final fileName = v['fileName'] as String;
-      final sha = GitBlobHash.computeGitBlobSha1(
-        Uint8List.fromList(utf8.encode('${v['id']}:$fileName')),
-      );
-      allItems.add(
-        MediaItem(
-          id: v['id'] as String,
-          blobSha: sha,
-          path: 'videos/${captured.year}/$fileName',
-          fileName: fileName,
-          title: v['title'] as String,
-          mediaType: MediaType.video,
-          width: (v['width'] as num).toInt(),
-          height: (v['height'] as num).toInt(),
-          sizeBytes: (v['sizeBytes'] as num).toInt(),
-          capturedAt: captured,
-          durationMs: (v['durationMs'] as num?)?.toInt() ?? 7000,
-          codec: v['codec'] as String? ?? 'H.264 / MP4',
-          isFavorite: i == 0,
-          bundledAssetPath: v['assetPath'] as String,
-          bundledPosterAssetPath: v['posterAssetPath'] as String?,
-          license: v['license'] as String?,
-          author: v['author'] as String?,
-        ),
-      );
-    }
-
-    allItems.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
 
     final List<MediaItem> primaryItems;
     if (benchmark20k && allItems.isNotEmpty) {
-      final base = List<MediaItem>.from(allItems);
       primaryItems = List<MediaItem>.generate(20000, (idx) {
-        final tpl = base[idx % base.length];
+        final tpl = allItems[idx % allItems.length];
+        final synId = 'bench_${idx.toString().padLeft(5, '0')}';
+        _assetPathByItemId[synId] = _assetPathByItemId[tpl.id] ?? '';
         return MediaItem(
-          id: 'bench-$idx',
-          blobSha: idx.toRadixString(16).padLeft(40, '0'),
-          path: 'photos/${2020 + (idx % 7)}/bench_${idx}_${tpl.fileName}',
-          fileName: 'bench_${idx}_${tpl.fileName}',
+          id: synId,
+          blobSha:
+              '${tpl.blobSha.substring(0, 34)}${idx.toRadixString(16).padLeft(6, '0')}',
+          path: 'bench/${idx ~/ 500}/${tpl.fileName}',
+          fileName: '${idx}_${tpl.fileName}',
           title: '${tpl.title} #$idx',
           mediaType: tpl.mediaType,
           width: tpl.width,
@@ -155,19 +144,14 @@ class FakeStorageProvider implements StorageProvider {
           codec: tpl.codec,
           exif: tpl.exif,
           isFavorite: idx % 10 == 0,
-          bundledAssetPath: tpl.bundledAssetPath,
-          bundledPosterAssetPath: tpl.bundledPosterAssetPath,
-          license: tpl.license,
-          author: tpl.author,
         );
       });
     } else {
       primaryItems = List<MediaItem>.from(allItems);
     }
-    final secondaryItems = allItems.take(16).toList();
 
     _repoItems[_repos[0].id] = primaryItems;
-    _repoItems[_repos[1].id] = secondaryItems;
+    _repoItems[_repos[1].id] = allItems.take(16).toList();
 
     final now = DateTime.now().toUtc();
     final photoItems = primaryItems
@@ -179,8 +163,7 @@ class FakeStorageProvider implements StorageProvider {
         id: 'album-curated-selects',
         name: 'Editorial Selects',
         kind: AlbumKind.curated,
-        description:
-            'Curated landscapes, light studies, and architectural frames.',
+        description: 'Curated landscapes and architectural frames.',
         coverMediaId: photoItems.isNotEmpty ? photoItems.first.id : null,
         memberBlobShas: photoItems
             .take(10)
@@ -190,25 +173,10 @@ class FakeStorageProvider implements StorageProvider {
         updatedAt: now,
       ),
       Album(
-        id: 'album-curated-horizons',
-        name: 'Horizons & Coastlines',
-        kind: AlbumKind.curated,
-        description: 'Open water, ridge lines, and evening mist.',
-        coverMediaId: photoItems.length > 5 ? photoItems[5].id : null,
-        memberBlobShas: photoItems
-            .skip(5)
-            .take(9)
-            .map((e) => e.blobSha)
-            .toList(growable: false),
-        createdAt: now.subtract(const Duration(days: 35)),
-        updatedAt: now,
-      ),
-      Album(
         id: 'album-smart-panoramas',
         name: 'Wide & Panoramas',
         kind: AlbumKind.smart,
-        description:
-            'Automatically matches wide frames with aspect ratio >= 1.75.',
+        description: 'Wide frames with aspect ratio >= 1.75.',
         smartQuery: const SmartAlbumQuery(minAspectRatio: 1.75),
         createdAt: now,
         updatedAt: now,
@@ -228,15 +196,6 @@ class FakeStorageProvider implements StorageProvider {
         kind: AlbumKind.folder,
         description: 'Folder-backed collection synced from photos/2025.',
         folderPrefix: 'photos/2025/',
-        createdAt: now,
-        updatedAt: now,
-      ),
-      Album(
-        id: 'album-folder-2024',
-        name: 'photos/2024',
-        kind: AlbumKind.folder,
-        description: 'Folder-backed collection synced from photos/2024.',
-        folderPrefix: 'photos/2024/',
         createdAt: now,
         updatedAt: now,
       ),
@@ -266,12 +225,12 @@ class FakeStorageProvider implements StorageProvider {
     return [
       BranchDescriptor(
         name: repo.defaultBranch,
-        headCommitSha: 'demo-head-${repo.id}',
+        headCommitSha: 'head-${repo.id}',
         isDefault: true,
       ),
       const BranchDescriptor(
         name: 'archive-2024',
-        headCommitSha: 'demo-archive-2024',
+        headCommitSha: 'archive-2024-head',
         isDefault: false,
       ),
     ];
@@ -284,12 +243,17 @@ class FakeStorageProvider implements StorageProvider {
     String mediaRootPath = '',
   }) async {
     await _ensureSeeded();
-    final items = List<MediaItem>.from(_repoItems[repo.id] ?? const []);
-    final albums = List<Album>.from(_repoAlbums[repo.id] ?? const []);
+    final rawItems = _repoItems[repo.id] ?? const <MediaItem>[];
+    final filtered = mediaRootPath.isEmpty
+        ? List<MediaItem>.from(rawItems)
+        : rawItems
+              .where((m) => m.path.startsWith('$mediaRootPath/'))
+              .toList(growable: false);
+    final albums = List<Album>.from(_repoAlbums[repo.id] ?? const <Album>[]);
     return LibrarySnapshot(
       repository: repo,
       branch: branch,
-      items: items,
+      items: filtered,
       albums: albums,
       syncedAt: DateTime.now().toUtc(),
       hasLumesteadFolder: repo.hasLumesteadMetadata,
@@ -302,12 +266,15 @@ class FakeStorageProvider implements StorageProvider {
     required MediaItem item,
     ThumbnailSize? preferredSize,
   }) async {
-    final path = item.bundledAssetPath;
-    if (path == null) {
-      throw StateError('No bundled asset available for ${item.path}');
+    await _ensureSeeded();
+    final diskPath = _assetPathByItemId[item.id];
+    if (diskPath != null && diskPath.isNotEmpty) {
+      final f = File(diskPath);
+      if (f.existsSync()) {
+        return f.readAsBytesSync();
+      }
     }
-    final data = await rootBundle.load(path);
-    return data.buffer.asUint8List();
+    return Uint8List(0);
   }
 
   @override
@@ -360,19 +327,16 @@ class FakeStorageProvider implements StorageProvider {
     required List<MediaItem> items,
   }) async {
     _assertWritable();
-    final albums = _repoAlbums[repo.id];
-    if (albums == null) return;
-    final idx = albums.indexWhere((a) => a.id == albumId);
+    final list = _repoAlbums[repo.id];
+    if (list == null) return;
+    final idx = list.indexWhere((a) => a.id == albumId);
     if (idx == -1) return;
-    final target = albums[idx];
     final merged = {
-      ...target.memberBlobShas,
+      ...list[idx].memberBlobShas,
       ...items.map((e) => e.blobSha),
-    }.toList(growable: false);
-    albums[idx] = target.copyWith(
-      memberBlobShas: merged,
-      coverMediaId:
-          target.coverMediaId ?? (items.isNotEmpty ? items.first.id : null),
+    };
+    list[idx] = list[idx].copyWith(
+      memberBlobShas: merged.toList(growable: false),
       updatedAt: DateTime.now().toUtc(),
     );
   }
@@ -389,11 +353,14 @@ class FakeStorageProvider implements StorageProvider {
     if (items == null) return item;
     final idx = items.indexWhere((e) => e.id == item.id);
     if (idx == -1) return item;
-    final segments = item.path.split('/');
-    segments[segments.length - 1] = newFileName;
-    final updated = item.copyWith(
+    final dir = item.path.contains('/')
+        ? item.path.substring(0, item.path.lastIndexOf('/'))
+        : '';
+    final newPath = dir.isEmpty ? newFileName : '$dir/$newFileName';
+    final updated = items[idx].copyWith(
       fileName: newFileName,
-      path: segments.join('/'),
+      path: newPath,
+      title: newFileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
     );
     items[idx] = updated;
     return updated;
@@ -406,17 +373,39 @@ class FakeStorageProvider implements StorageProvider {
     required List<MediaItem> items,
   }) async {
     _assertWritable();
-    final list = _repoItems[repo.id];
-    if (list == null) return;
     final ids = items.map((e) => e.id).toSet();
-    list.removeWhere((e) => ids.contains(e.id));
+    _repoItems[repo.id]?.removeWhere((m) => ids.contains(m.id));
+  }
+
+  Future<MediaItem> uploadMedia({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required String targetPath,
+    required Uint8List bytes,
+    bool stripLocationExif = true,
+  }) async {
+    _assertWritable();
+    final sha = 'upload-${bytes.length}-${targetPath.hashCode.abs()}';
+    final fileName = targetPath.split('/').last;
+    final item = MediaItem(
+      id: 'upload-$sha',
+      blobSha: sha,
+      path: targetPath,
+      fileName: fileName,
+      title: fileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+      mediaType: MediaType.image,
+      width: 1600,
+      height: 1200,
+      sizeBytes: bytes.length,
+      capturedAt: DateTime.now().toUtc(),
+    );
+    _repoItems.putIfAbsent(repo.id, () => []).insert(0, item);
+    return item;
   }
 
   void _assertWritable() {
     if (readOnlyPreview) {
-      throw StateError(
-        'Write operations are disabled in read-only preview mode.',
-      );
+      throw StateError('Hosted preview is strictly read-only.');
     }
   }
 }

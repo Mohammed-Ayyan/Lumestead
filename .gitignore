@@ -1,7 +1,11 @@
 # Secrets & local environment
 .env
 .env.*
+.env.local
 !.env.example
+*.pem
+env/*.local.*
+env/*.env
 *.jks
 *.keystore
 key.properties

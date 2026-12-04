@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../design_system/components/lumestead_button.dart';
@@ -294,6 +296,44 @@ class _ComponentCatalogueScreenState
                   ],
                 ),
               ),
+              if (kDebugMode) ...[
+                const SizedBox(height: LumesteadSpacing.lg),
+                _Section(
+                  title: 'Debug Library State Simulators',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Trigger simulated loading, empty, error, or rate-limited views in debug builds.',
+                        style: theme.typography.caption,
+                      ),
+                      const SizedBox(height: LumesteadSpacing.sm),
+                      Wrap(
+                        spacing: LumesteadSpacing.xs,
+                        runSpacing: LumesteadSpacing.xs,
+                        children: [
+                          for (final s in SimulatedLibraryState.values)
+                            LumesteadButton(
+                              label: s.name,
+                              variant:
+                                  ref.watch(simulatedLibraryStateProvider) == s
+                                  ? LumesteadButtonVariant.primary
+                                  : LumesteadButtonVariant.secondary,
+                              onPressed: () {
+                                ref
+                                    .read(
+                                      simulatedLibraryStateProvider.notifier,
+                                    )
+                                    .setStateValue(s);
+                                context.go('/');
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: LumesteadSpacing.xxl),
             ],
           ),

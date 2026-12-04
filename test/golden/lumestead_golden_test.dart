@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
 
+import '../support/fake_auth_controller.dart';
+import '../support/fake_storage_provider.dart';
+
 void main() {
   Future<void> captureViewport(
     WidgetTester tester, {
@@ -25,6 +28,17 @@ void main() {
         data: MediaQueryData(size: size),
         child: ProviderScope(
           overrides: [
+            storageProvider.overrideWithValue(FakeStorageProvider()),
+            authControllerProvider.overrideWith(
+              () => FakeAuthController(
+                onboarded
+                    ? const AuthState(
+                        status: AuthStatus.authenticated,
+                        accountLogin: 'test-owner',
+                      )
+                    : const AuthState.unauthenticated(),
+              ),
+            ),
             onboardingCompletedProvider.overrideWith(
               () => OnboardingCompletedNotifier(onboarded),
             ),

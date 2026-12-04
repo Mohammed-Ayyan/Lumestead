@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
 
+import '../support/fake_auth_controller.dart';
+import '../support/fake_storage_provider.dart';
+
 void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
@@ -21,6 +24,8 @@ void main() {
         data: MediaQueryData(size: size),
         child: ProviderScope(
           overrides: [
+            storageProvider.overrideWithValue(FakeStorageProvider()),
+            authControllerProvider.overrideWith(FakeAuthController.new),
             onboardingCompletedProvider.overrideWith(
               () => OnboardingCompletedNotifier(true),
             ),
@@ -45,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Connected Repositories'), findsOneWidget);
-      await tester.tap(find.text('studio-lumestead/field-notes-public'));
+      await tester.tap(find.text('Field Notes Public'));
       await tester.pumpAndSettle();
 
       // Blocking warning must appear
@@ -58,7 +63,7 @@ void main() {
       expect(find.text('Public Repository Warning'), findsNothing);
 
       // Confirm switches to public repo
-      await tester.tap(find.text('studio-lumestead/field-notes-public'));
+      await tester.tap(find.text('Field Notes Public'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('I understand, open public repo'));
       await tester.pumpAndSettle();

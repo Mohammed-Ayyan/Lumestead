@@ -3,7 +3,7 @@
 Fetches verified CC0 / Public Domain photographs and short video clips from
 Wikimedia Commons, resizes them for compact bundling, attaches plausible
 non-sensitive camera EXIF metadata where missing, and writes full provenance
-to assets/demo/LICENSES.md and assets/demo/demo_catalog.json.
+to tools/seed_assets/LICENSES.md and tools/seed_assets/demo_catalog.json.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ from typing import Any
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
-PHOTOS_DIR = ROOT / "assets" / "demo" / "photos"
-VIDEOS_DIR = ROOT / "assets" / "demo" / "videos"
-LICENSES_MD = ROOT / "assets" / "demo" / "LICENSES.md"
-CATALOG_JSON = ROOT / "assets" / "demo" / "demo_catalog.json"
+PHOTOS_DIR = ROOT / "tools" / "seed_assets" / "photos"
+VIDEOS_DIR = ROOT / "tools" / "seed_assets" / "videos"
+LICENSES_MD = ROOT / "tools" / "seed_assets" / "LICENSES.md"
+CATALOG_JSON = ROOT / "tools" / "seed_assets" / "demo_catalog.json"
 
 USER_AGENT = "LumesteadDemoAssetBuilder/1.0 (open-source photo library demo)"
 
@@ -238,7 +238,7 @@ def main() -> int:
             photo_records.append(
                 {
                     "id": f"demo-photo-{idx:03d}",
-                    "assetPath": f"assets/demo/photos/{out_name}",
+                    "assetPath": f"tools/seed_assets/photos/{out_name}",
                     "fileName": out_name,
                     "title": slug_title[:64],
                     "mediaType": "image",
@@ -369,8 +369,8 @@ def main() -> int:
             video_records.append(
                 {
                     "id": f"demo-video-{v_idx:02d}",
-                    "assetPath": f"assets/demo/videos/{out_vid.name}",
-                    "posterAssetPath": f"assets/demo/videos/{out_poster.name}",
+                    "assetPath": f"tools/seed_assets/videos/{out_vid.name}",
+                    "posterAssetPath": f"tools/seed_assets/videos/{out_poster.name}",
                     "fileName": out_vid.name,
                     "title": slug_title[:64],
                     "mediaType": "video",

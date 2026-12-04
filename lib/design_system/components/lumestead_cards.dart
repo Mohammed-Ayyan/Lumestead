@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 
 import '../../domain/models/album.dart';
@@ -9,6 +11,145 @@ import '../tokens/lumestead_spacing.dart';
 import 'lumestead_button.dart';
 import 'lumestead_icon_button.dart';
 
+typedef LumesteadBytesLoader = Future<Uint8List> Function();
+
+/// Loads raw or resized image bytes asynchronously with display-size memory decoding
+/// (`ResizeImage`), smooth reveal, and clean fallback for unsupported containers (e.g. HEIC on Web/Win).
+class LumesteadAsyncImage extends StatefulWidget {
+  const LumesteadAsyncImage({
+    super.key,
+    required this.cacheKey,
+    required this.bytesLoader,
+    this.decodeWidthPx,
+    this.fit = BoxFit.cover,
+    this.fallbackLabel,
+    this.fallbackIcon = LumesteadIcons.library,
+  });
+
+  final String cacheKey;
+  final LumesteadBytesLoader bytesLoader;
+  final int? decodeWidthPx;
+  final BoxFit fit;
+  final String? fallbackLabel;
+  final IconData fallbackIcon;
+
+  @override
+  State<LumesteadAsyncImage> createState() => _LumesteadAsyncImageState();
+}
+
+class _LumesteadAsyncImageState extends State<LumesteadAsyncImage> {
+  Future<Uint8List>? _future;
+  Uint8List? _resolved;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _startLoad();
+  }
+
+  @override
+  void didUpdateWidget(LumesteadAsyncImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cacheKey != widget.cacheKey) {
+      _resolved = null;
+      _error = null;
+      _startLoad();
+    }
+  }
+
+  void _startLoad() {
+    final fut = widget.bytesLoader();
+    _future = fut;
+    fut
+        .then((bytes) {
+          if (!mounted || _future != fut) return;
+          setState(() => _resolved = bytes);
+        })
+        .catchError((Object err) {
+          if (!mounted || _future != fut) return;
+          setState(() => _error = err);
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+
+    if (_error != null || (_resolved != null && _resolved!.isEmpty)) {
+      return _buildFallback(context);
+    }
+
+    final bytes = _resolved;
+    if (bytes == null) {
+      return Container(color: colors.surfaceRaised);
+    }
+
+    final ImageProvider provider = widget.decodeWidthPx != null
+        ? ResizeImage(MemoryImage(bytes), width: widget.decodeWidthPx)
+        : MemoryImage(bytes);
+
+    return Image(
+      image: provider,
+      fit: widget.fit,
+      filterQuality: widget.decodeWidthPx == null
+          ? FilterQuality.high
+          : FilterQuality.medium,
+      frameBuilder: (context, child, frame, wasSync) {
+        if (wasSync) return child;
+        return AnimatedOpacity(
+          opacity: frame == null ? 0 : 1,
+          duration: LumesteadMotion.effectiveDuration(
+            context,
+            LumesteadMotion.normal,
+          ),
+          curve: LumesteadMotion.decelerate,
+          child: child,
+        );
+      },
+      errorBuilder: (_, _, _) => _buildFallback(context),
+    );
+  }
+
+  Widget _buildFallback(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    return Container(
+      color: colors.surfaceRaised,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              widget.fallbackIcon,
+              size: LumesteadSizes.iconMd,
+              color: colors.textSecondary,
+            ),
+            if (widget.fallbackLabel != null &&
+                widget.fallbackLabel!.isNotEmpty) ...[
+              const SizedBox(height: LumesteadSpacing.xxs),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LumesteadSpacing.xs,
+                ),
+                child: Text(
+                  widget.fallbackLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.micro.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Editorial photo/video tile supporting hover actions, multi-select state,
 /// keyboard focus highlight, video duration badge, and display-size decoding.
 class LumesteadMediaTile extends StatefulWidget {
@@ -16,6 +157,7 @@ class LumesteadMediaTile extends StatefulWidget {
     super.key,
     required this.item,
     required this.onOpen,
+    this.bytesLoader,
     this.onToggleFavorite,
     this.onToggleSelect,
     this.onSecondaryTap,
@@ -26,6 +168,7 @@ class LumesteadMediaTile extends StatefulWidget {
 
   final MediaItem item;
   final VoidCallback onOpen;
+  final LumesteadBytesLoader? bytesLoader;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onToggleSelect;
   final ValueChanged<Offset>? onSecondaryTap;
@@ -49,10 +192,7 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
       context,
       LumesteadMotion.fast,
     );
-
-    final assetPath = widget.item.isVideo
-        ? widget.item.bundledPosterAssetPath
-        : widget.item.bundledAssetPath;
+    final ext = widget.item.fileName.split('.').last.toUpperCase();
 
     return Semantics(
       button: true,
@@ -115,29 +255,22 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                 fit: StackFit.expand,
                 children: [
                   Container(color: colors.surfaceRaised),
-                  if (assetPath != null)
-                    Image(
-                      image: ResizeImage(
-                        AssetImage(assetPath),
-                        width: widget.decodeWidthPx,
-                      ),
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                      frameBuilder: (context, child, frame, wasSync) {
-                        if (wasSync) return child;
-                        return AnimatedOpacity(
-                          opacity: frame == null ? 0 : 1,
-                          duration: LumesteadMotion.effectiveDuration(
-                            context,
-                            LumesteadMotion.normal,
-                          ),
-                          curve: LumesteadMotion.decelerate,
-                          child: child,
-                        );
-                      },
-                      errorBuilder: (_, _, _) => Center(
+                  if (widget.bytesLoader != null && !widget.item.isVideo)
+                    LumesteadAsyncImage(
+                      cacheKey:
+                          '${widget.item.blobSha}_${widget.decodeWidthPx}',
+                      bytesLoader: widget.bytesLoader!,
+                      decodeWidthPx: widget.decodeWidthPx,
+                      fallbackLabel: ext,
+                      fallbackIcon: LumesteadIcons.camera,
+                    )
+                  else if (widget.item.isVideo)
+                    Container(
+                      color: colors.surfaceRaised,
+                      child: Center(
                         child: Icon(
-                          LumesteadIcons.error,
+                          LumesteadIcons.film,
+                          size: LumesteadSizes.iconLg,
                           color: colors.textSecondary,
                         ),
                       ),
@@ -342,12 +475,14 @@ class LumesteadAlbumCard extends StatefulWidget {
     required this.itemCount,
     required this.coverItem,
     required this.onTap,
+    this.coverBytesLoader,
   });
 
   final Album album;
   final int itemCount;
   final MediaItem? coverItem;
   final VoidCallback onTap;
+  final LumesteadBytesLoader? coverBytesLoader;
 
   @override
   State<LumesteadAlbumCard> createState() => _LumesteadAlbumCardState();
@@ -361,9 +496,7 @@ class _LumesteadAlbumCardState extends State<LumesteadAlbumCard> {
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final coverPath = widget.coverItem?.isVideo == true
-        ? widget.coverItem?.bundledPosterAssetPath
-        : widget.coverItem?.bundledAssetPath;
+    final cover = widget.coverItem;
 
     return Semantics(
       button: true,
@@ -408,13 +541,14 @@ class _LumesteadAlbumCardState extends State<LumesteadAlbumCard> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (coverPath != null)
-                          Image(
-                            image: ResizeImage(
-                              AssetImage(coverPath),
-                              width: 480,
-                            ),
-                            fit: BoxFit.cover,
+                        if (cover != null &&
+                            !cover.isVideo &&
+                            widget.coverBytesLoader != null)
+                          LumesteadAsyncImage(
+                            cacheKey: '${cover.blobSha}_480',
+                            bytesLoader: widget.coverBytesLoader!,
+                            decodeWidthPx: 480,
+                            fallbackIcon: LumesteadIcons.albums,
                           )
                         else
                           Center(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
+import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
@@ -88,6 +89,8 @@ class AlbumsScreen extends ConsumerWidget {
             ),
             ..._albumSection(
               context: context,
+              ref: ref,
+              repo: snapshot.repository,
               title: 'Curated Collections',
               albums: curated,
               allItems: items,
@@ -96,6 +99,8 @@ class AlbumsScreen extends ConsumerWidget {
             ),
             ..._albumSection(
               context: context,
+              ref: ref,
+              repo: snapshot.repository,
               title: 'Smart Albums',
               albums: smart,
               allItems: items,
@@ -104,6 +109,8 @@ class AlbumsScreen extends ConsumerWidget {
             ),
             ..._albumSection(
               context: context,
+              ref: ref,
+              repo: snapshot.repository,
               title: 'Repository Folders',
               albums: folders,
               allItems: items,
@@ -121,6 +128,8 @@ class AlbumsScreen extends ConsumerWidget {
 
   List<Widget> _albumSection({
     required BuildContext context,
+    required WidgetRef ref,
+    required RepositoryDescriptor repo,
     required String title,
     required List<Album> albums,
     required List<MediaItem> allItems,
@@ -165,6 +174,15 @@ class AlbumsScreen extends ConsumerWidget {
                   album: album,
                   itemCount: members.length,
                   coverItem: cover,
+                  coverBytesLoader: cover == null
+                      ? null
+                      : () => ref.read(
+                          mediaBytesProvider((
+                            repo: repo,
+                            item: cover,
+                            preferredSize: ThumbnailSize.card512,
+                          )).future,
+                        ),
                   onTap: () => context.push('/albums/${album.id}'),
                 );
               }, childCount: albums.length),
@@ -334,6 +352,13 @@ class AlbumDetailScreen extends ConsumerWidget {
                     final item = members[index];
                     return LumesteadMediaTile(
                       item: item,
+                      bytesLoader: () => ref.read(
+                        mediaBytesProvider((
+                          repo: snapshot.repository,
+                          item: item,
+                          preferredSize: ThumbnailSize.grid256,
+                        )).future,
+                      ),
                       onOpen: () => context.push('/viewer/${item.id}'),
                       onToggleFavorite: canWrite
                           ? () => ref

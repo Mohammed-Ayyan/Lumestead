@@ -24,7 +24,13 @@ Adopt a **dual-path architecture combining (a) and (b)**:
    - Persist `access_token`, `refresh_token`, and `expiresAt` in OS secure storage (`flutter_secure_storage` v11).
    - **Proactive single-flight token refresh:** Refresh 5 minutes before the 8-hour expiry using an in-memory mutex/Completer so concurrent API calls never race and invalidate rotating `refresh_token`s. On refresh failure or revocation (`401` / `bad_refresh_token`), clear stored credentials and prompt clean re-authentication.
    - **Phishing mitigation:** Always display the exact verification URI (`https://github.com/login/device`) and 8-character user code inside Lumestead with an explicit "Open GitHub in browser" action—never auto-redirect without user action.
-   - **Least privilege:** Request only `Metadata: Read` + `Contents: Read` initially; request/enable write scope only when the user enables uploads or library management.
+   - **Least privilege (Two-App Architecture):**
+     - **App 1 — Read-Only App (Phase 2, `tools/setup_github_app.mjs`):** `Metadata: read` + `Contents: read` only. Shared cleanly by **both** Hosted Web Preview and Phase 2 Native read-only browsing so read-only users and the web proxy never even hold write permissions on GitHub.
+     - **App 2 — Management Mode App (Phase 3):** A separate GitHub App with `Metadata: read` + `Contents: read/write` registered in Phase 3 when native uploads, `.lumestead/` metadata writes, and safe rename/delete are activated.
+   - **Device Flow Refresh Token Behaviour (`docs.github.com` verified 2026-12-04):**
+     - Per official GitHub Docs, Device Flow `grant_type=refresh_token` (`POST /login/oauth/access_token`) does **not** require `client_secret` (pass `client_id`, `grant_type=refresh_token`, `refresh_token`).
+     - Fallback: If an enterprise/app configuration ever rejects unauthenticated refresh, native prompts clean re-auth or optionally routes refresh through a self-hosted `services/web_auth` broker (`LUMESTEAD_GITHUB_AUTH_BROKER_URL`).
+   - **Disconnect & Revocation:** Deleting local credentials removes `lumestead.github.session.v1` from OS secure storage immediately. Because GitHub's token revocation endpoint (`DELETE /applications/{client_id}/grant`) requires `client_secret`, native clients never bundle it and direct users to `https://github.com/settings/connections` to revoke server-side access.
 2. **Hosted Web Preview:**
    - Uses `services/web_auth` exclusively: server-side Authorization Code + PKCE + cryptographic `state` validation, storing tokens encrypted inside **HTTP-only, `Secure`, `SameSite=Lax` cookies** (or server-side encrypted session store keyed by HTTP-only cookie).
    - Tokens **never** enter browser JS, localStorage, or Flutter web memory.

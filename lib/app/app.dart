@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
 import '../core/config/app_config.dart';
+import '../data/providers/github/github_storage_provider.dart';
+import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_app_shell.dart';
 import '../design_system/components/lumestead_state_view.dart';
 import '../design_system/icons/lumestead_icons.dart';
@@ -19,59 +22,88 @@ import '../features/settings/settings_screen.dart';
 import '../features/viewer/viewer_screen.dart';
 import 'providers.dart';
 
-const _destinations = [
-  LumesteadNavDestination(
+final List<LumesteadNavDestination> _destinations = [
+  const LumesteadNavDestination(
     id: 'library',
     label: 'Memories',
     icon: LumesteadIcons.library,
     activeIcon: LumesteadIcons.libraryFilled,
     routePath: '/',
   ),
-  LumesteadNavDestination(
+  const LumesteadNavDestination(
     id: 'timeline',
     label: 'Timeline',
     icon: LumesteadIcons.timeline,
     activeIcon: LumesteadIcons.timeline,
     routePath: '/timeline',
   ),
-  LumesteadNavDestination(
+  const LumesteadNavDestination(
     id: 'albums',
     label: 'Albums',
     icon: LumesteadIcons.albums,
     activeIcon: LumesteadIcons.albumsFilled,
     routePath: '/albums',
   ),
-  LumesteadNavDestination(
+  const LumesteadNavDestination(
     id: 'favorites',
     label: 'Favourites',
     icon: LumesteadIcons.favorites,
     activeIcon: LumesteadIcons.favoritesFilled,
     routePath: '/favorites',
   ),
-  LumesteadNavDestination(
+  const LumesteadNavDestination(
     id: 'settings',
     label: 'Settings',
     icon: LumesteadIcons.settings,
     activeIcon: LumesteadIcons.settingsFilled,
     routePath: '/settings',
   ),
-  LumesteadNavDestination(
-    id: 'catalogue',
-    label: 'Design System',
-    icon: LumesteadIcons.palette,
-    activeIcon: LumesteadIcons.palette,
-    routePath: '/catalogue',
-  ),
+  if (kDebugMode)
+    const LumesteadNavDestination(
+      id: 'catalogue',
+      label: 'Design System',
+      icon: LumesteadIcons.palette,
+      activeIcon: LumesteadIcons.palette,
+      routePath: '/catalogue',
+    ),
 ];
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void trigger() => notifyListeners();
+}
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final onboarded = ref.read(onboardingCompletedProvider);
+  final refreshListenable = _RouterRefreshNotifier();
+  ref.listen<bool>(
+    onboardingCompletedProvider,
+    (_, _) => refreshListenable.trigger(),
+  );
+  ref.listen<AuthState>(
+    authControllerProvider,
+    (_, _) => refreshListenable.trigger(),
+  );
+  ref.onDispose(refreshListenable.dispose);
+
+  final initialOnboarded = ref.read(onboardingCompletedProvider);
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: onboarded ? '/' : '/onboarding',
+    initialLocation: initialOnboarded ? '/' : '/onboarding',
+    refreshListenable: refreshListenable,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      if (kDebugMode && path == '/catalogue') return null;
+      final onboarded = ref.read(onboardingCompletedProvider);
+      final authState = ref.read(authControllerProvider);
+      final mustOnboard =
+          !onboarded || authState.status == AuthStatus.reauthRequired;
+      if (mustOnboard && path != '/onboarding') {
+        return '/onboarding';
+      }
+      return null;
+    },
     routes: [
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
@@ -174,8 +206,38 @@ class _ShellHost extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeRepo = ref.watch(activeRepositoryProvider);
-    final capabilities = ref.watch(storageProvider).capabilities;
+    final storage = ref.watch(storageProvider);
+    final capabilities = storage.capabilities;
     final brightness = ref.watch(brightnessProvider);
+    final snapshot = ref.watch(libraryControllerProvider).value;
+    final baseSyncLabel = (snapshot?.isFromOfflineCache ?? false)
+        ? 'Offline cache'
+        : 'Synced';
+
+    if (storage is GitHubStorageProvider) {
+      return ValueListenableBuilder<RateLimitStatus?>(
+        valueListenable: storage.rateLimitNotifier,
+        builder: (context, rl, _) {
+          final syncLabel = (rl != null && rl.remaining < 100)
+              ? '$baseSyncLabel · API ${rl.remaining}/${rl.limit}'
+              : baseSyncLabel;
+          return LumesteadAppShell(
+            destinations: _destinations,
+            currentPath: currentPath,
+            onNavigate: (path) => context.go(path),
+            repoLabel: activeRepo?.fullName ?? 'Connecting…',
+            isReadOnlyPreview: capabilities.isReadOnlyPreview,
+            isPublicRepo: activeRepo?.isPublic ?? false,
+            syncLabel: syncLabel,
+            isDark: brightness == Brightness.dark,
+            onToggleBrightness: () =>
+                ref.read(brightnessProvider.notifier).toggle(),
+            onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),
+            child: child,
+          );
+        },
+      );
+    }
 
     return LumesteadAppShell(
       destinations: _destinations,
@@ -184,6 +246,7 @@ class _ShellHost extends ConsumerWidget {
       repoLabel: activeRepo?.fullName ?? 'Connecting…',
       isReadOnlyPreview: capabilities.isReadOnlyPreview,
       isPublicRepo: activeRepo?.isPublic ?? false,
+      syncLabel: baseSyncLabel,
       isDark: brightness == Brightness.dark,
       onToggleBrightness: () => ref.read(brightnessProvider.notifier).toggle(),
       onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),

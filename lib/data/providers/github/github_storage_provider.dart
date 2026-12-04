@@ -1,11 +1,15 @@
 import 'dart:convert';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/logging/sensitive_redactor.dart';
 import '../../../core/security/media_validator.dart';
 import '../../../domain/models/album.dart';
 import '../../../domain/models/media_item.dart';
+import '../../../platform/media_decoder/pure_dart_media_decoder.dart';
+import '../../../platform/thumb_cache/thumb_cache.dart';
+import '../../local/lumestead_database.dart';
 import '../../metadata/lumestead_metadata_codec.dart';
 import '../storage_provider.dart';
 import 'rate_limit_policy.dart';
@@ -45,68 +49,144 @@ class GitHubStorageException implements Exception {
   String toString() => 'GitHubStorageException($statusCode): $message';
 }
 
+class GitHubAuthRequiredException extends GitHubStorageException {
+  GitHubAuthRequiredException([String? raw])
+    : super(
+        401,
+        raw ?? 'GitHub session expired or was revoked. Please sign in again.',
+      );
+}
+
 /// Concrete [StorageProvider] backed by GitHub REST & Git Database APIs.
 ///
 /// Enforces:
-/// - Conditional ETag caching (`If-None-Match`)
+/// - App installation discovery (`/user/installations` -> `/repositories`)
+/// - Conditional ETag caching (`If-None-Match`) persisted in Drift (`LumesteadLocalDatabase`)
+/// - Offline browse fallback from Drift local index
 /// - Automatic non-recursive subtree traversal when `truncated: true`
-/// - Non-forced Git Database API commits with 3x LWW conflict retry
-/// - Strict read-only guard when `readOnlyPreview` is enabled
+/// - Local LRU thumbnail resizing & EXIF extraction off the UI isolate (ADR-003)
+/// - Hosted stateless proxy routing (`/api/github/*` & `/api/media/*`) on web preview
 class GitHubStorageProvider implements StorageProvider {
   GitHubStorageProvider({
     required this._transport,
     required this._tokenProvider,
     this.readOnlyPreview = false,
+    this.hostedBrokerUrl = '',
     this.actorId = 'lumestead-client',
     this.rateLimitPolicy = const RateLimitPolicy(),
-  });
+    this.localDb,
+    LocalThumbCache? thumbCache,
+    PureDartMediaDecoder? decoder,
+    this.onAuthInvalidated,
+  }) : thumbCache = thumbCache ?? createLocalThumbCache(),
+       decoder = decoder ?? const PureDartMediaDecoder();
 
   final GitHubHttpTransport _transport;
   final Future<String?> Function() _tokenProvider;
   final bool readOnlyPreview;
+  final String hostedBrokerUrl;
   final String actorId;
   final RateLimitPolicy rateLimitPolicy;
+  final LumesteadLocalDatabase? localDb;
+  final LocalThumbCache thumbCache;
+  final PureDartMediaDecoder decoder;
+  final VoidCallback? onAuthInvalidated;
 
   final Map<String, String> _etagCache = {};
   final Map<String, LibrarySnapshot> _snapshotCache = {};
+  final Map<String, Map<String, String>> _repoThumbShaMap = {};
+  final ValueNotifier<RateLimitStatus?> rateLimitNotifier = ValueNotifier(null);
 
-  static const _apiBase = 'https://api.github.com';
+  String get _apiBase {
+    final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
+    if (readOnlyPreview && cleanBroker.isNotEmpty) {
+      return '$cleanBroker/api/github';
+    }
+    return 'https://api.github.com';
+  }
 
   @override
   StorageCapabilities get capabilities => StorageCapabilities(
     providerId: 'github',
-    providerLabel: 'GitHub Repository Storage',
+    providerLabel: readOnlyPreview
+        ? 'GitHub (Hosted Read-Only Preview)'
+        : 'GitHub Repository Storage',
     canWrite: !readOnlyPreview,
     isReadOnlyPreview: readOnlyPreview,
     maxFileSizeBytes: AppConfig.maxUploadFileBytes,
     supportsRangeRequests: true,
   );
 
+  /// Lists repositories accessible to the signed-in user through their
+  /// Lumestead GitHub App installations (`/user/installations` -> `{id}/repositories`).
   @override
   Future<List<RepositoryDescriptor>> listRepositories() async {
-    final resp = await _requestJson(
-      method: 'GET',
-      path: '/user/repos?per_page=100&sort=updated',
-    );
-    final list = resp.jsonBody as List<dynamic>;
-    return list
-        .map((raw) {
-          final m = raw as Map<String, dynamic>;
-          final owner = (m['owner'] as Map<String, dynamic>)['login'] as String;
-          final isPrivate = m['private'] as bool? ?? true;
-          final sizeKb = (m['size'] as num?)?.toInt() ?? 0;
-          return RepositoryDescriptor(
-            id: '${m['id']}',
-            owner: owner,
-            name: m['name'] as String,
-            defaultBranch: m['default_branch'] as String? ?? 'main',
-            visibility: isPrivate
-                ? RepositoryVisibility.privateRepo
-                : RepositoryVisibility.publicRepo,
-            approxSizeBytes: sizeKb * 1024,
+    try {
+      final instResp = await _requestJson(
+        method: 'GET',
+        path: '/user/installations?per_page=100',
+      );
+      final instBody = instResp.jsonBody as Map<String, dynamic>;
+      final installations =
+          (instBody['installations'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+
+      final seenIds = <String>{};
+      final repos = <RepositoryDescriptor>[];
+
+      for (final inst in installations) {
+        final instId = inst['id'];
+        if (instId == null) continue;
+        var page = 1;
+        while (true) {
+          final repoResp = await _requestJson(
+            method: 'GET',
+            path:
+                '/user/installations/$instId/repositories?per_page=100&page=$page',
           );
-        })
-        .toList(growable: false);
+          final body = repoResp.jsonBody as Map<String, dynamic>;
+          final list = (body['repositories'] as List<dynamic>? ?? const []);
+          if (list.isEmpty) break;
+          for (final raw in list) {
+            final m = raw as Map<String, dynamic>;
+            final id = '${m['id']}';
+            if (!seenIds.add(id)) continue;
+            final owner =
+                (m['owner'] as Map<String, dynamic>)['login'] as String;
+            final isPrivate = m['private'] as bool? ?? true;
+            final sizeKb = (m['size'] as num?)?.toInt() ?? 0;
+            repos.add(
+              RepositoryDescriptor(
+                id: id,
+                owner: owner,
+                name: m['name'] as String,
+                defaultBranch: m['default_branch'] as String? ?? 'main',
+                visibility: isPrivate
+                    ? RepositoryVisibility.privateRepo
+                    : RepositoryVisibility.publicRepo,
+                approxSizeBytes: sizeKb * 1024,
+              ),
+            );
+          }
+          if (list.length < 100) break;
+          page++;
+        }
+      }
+
+      if (localDb != null) {
+        await localDb!.saveRepositories(repos);
+      }
+      return repos;
+    } on GitHubAuthRequiredException {
+      rethrow;
+    } catch (e) {
+      if (localDb != null) {
+        final cached = await localDb!.loadRepositories();
+        if (cached.isNotEmpty) return cached;
+      }
+      if (e is GitHubStorageException) rethrow;
+      throw GitHubStorageException(0, e.toString());
+    }
   }
 
   @override
@@ -137,26 +217,69 @@ class GitHubStorageProvider implements StorageProvider {
     String mediaRootPath = '',
   }) async {
     final cacheKey = '${repo.fullName}@${branch.name}:$mediaRootPath';
-    final etag = _etagCache[cacheKey];
+    var etag = _etagCache[cacheKey];
+    if (etag == null && localDb != null) {
+      etag = await localDb!.getEtag(cacheKey);
+      if (etag != null) _etagCache[cacheKey] = etag;
+    }
 
     final treeUrl = Uri.parse(
       '$_apiBase/repos/${repo.owner}/${repo.name}/git/trees/${branch.headCommitSha}?recursive=1',
     );
-    final resp = await _sendWithRateLimit(
-      method: 'GET',
-      url: treeUrl,
-      extraHeaders: {'If-None-Match': ?etag},
-    );
 
-    if (resp.statusCode == 304 && _snapshotCache.containsKey(cacheKey)) {
-      return _snapshotCache[cacheKey]!;
+    final HttpResponseData resp;
+    try {
+      resp = await _sendWithRateLimit(
+        method: 'GET',
+        url: treeUrl,
+        extraHeaders: {'If-None-Match': ?etag},
+      );
+    } on GitHubAuthRequiredException {
+      rethrow;
+    } catch (e) {
+      // Offline browse fallback from Drift local SQLite index
+      final offlineSnap =
+          _snapshotCache[cacheKey] ??
+          await localDb?.loadLibrarySnapshot(
+            cacheKey: cacheKey,
+            repo: repo,
+            branch: branch,
+          );
+      if (offlineSnap != null) {
+        final flagged = LibrarySnapshot(
+          repository: offlineSnap.repository,
+          branch: offlineSnap.branch,
+          items: offlineSnap.items,
+          albums: offlineSnap.albums,
+          syncedAt: offlineSnap.syncedAt,
+          hasLumesteadFolder: offlineSnap.hasLumesteadFolder,
+          isFromOfflineCache: true,
+        );
+        _snapshotCache[cacheKey] = flagged;
+        return flagged;
+      }
+      rethrow;
+    }
+
+    if (resp.statusCode == 304) {
+      final cached =
+          _snapshotCache[cacheKey] ??
+          await localDb?.loadLibrarySnapshot(
+            cacheKey: cacheKey,
+            repo: repo,
+            branch: branch,
+          );
+      if (cached != null) {
+        _snapshotCache[cacheKey] = cached;
+        return cached;
+      }
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw GitHubStorageException(resp.statusCode, resp.bodyText);
     }
 
     final nextEtag = resp.headers['etag'] ?? resp.headers['ETag'];
-    if (nextEtag != null) {
+    if (nextEtag != null && nextEtag.isNotEmpty) {
       _etagCache[cacheKey] = nextEtag;
     }
 
@@ -170,8 +293,34 @@ class GitHubStorageProvider implements StorageProvider {
       (e) => (e['path'] as String? ?? '').startsWith('.lumestead/'),
     );
 
+    // Map opt-in `.lumestead/thumbs/<sha>.webp` derivatives (ADR-003)
+    final thumbMap = <String, String>{};
+    for (final entry in entries) {
+      final path = entry['path'] as String? ?? '';
+      if (path.startsWith('.lumestead/thumbs/') && entry['type'] == 'blob') {
+        final fname = path.split('/').last;
+        final shaPart = fname.split('.').first;
+        if (shaPart.length == 40) {
+          thumbMap[shaPart] = entry['sha'] as String;
+        }
+      }
+    }
+    _repoThumbShaMap[repo.fullName] = thumbMap;
+
     final favShas = await _loadFavoriteShas(repo, branch, entries);
     final albums = await _loadAlbums(repo, branch, entries);
+
+    // Preserve any previously extracted real EXIF/dimensions from local cache
+    final priorSnapshot =
+        _snapshotCache[cacheKey] ??
+        await localDb?.loadLibrarySnapshot(
+          cacheKey: cacheKey,
+          repo: repo,
+          branch: branch,
+        );
+    final priorBySha = {
+      for (final m in priorSnapshot?.items ?? const <MediaItem>[]) m.blobSha: m,
+    };
 
     final normalizedRoot =
         MediaValidator.normalizeRepoPath(mediaRootPath) ?? '';
@@ -180,7 +329,9 @@ class GitHubStorageProvider implements StorageProvider {
       if (entry['type'] != 'blob') continue;
       final path = entry['path'] as String? ?? '';
       if (path.startsWith('.lumestead/')) continue;
-      if (normalizedRoot.isNotEmpty && !path.startsWith('$normalizedRoot/')) {
+      if (normalizedRoot.isNotEmpty &&
+          path != normalizedRoot &&
+          !path.startsWith('$normalizedRoot/')) {
         continue;
       }
       if (!MediaValidator.isSupportedMediaPath(path)) continue;
@@ -189,6 +340,7 @@ class GitHubStorageProvider implements StorageProvider {
       final fileName = path.split('/').last;
       final ext = fileName.split('.').last.toLowerCase();
       final isVideo = MediaValidator.allowedVideoExtensions.contains(ext);
+      final prior = priorBySha[sha];
       items.add(
         MediaItem(
           id: sha,
@@ -197,10 +349,13 @@ class GitHubStorageProvider implements StorageProvider {
           fileName: fileName,
           title: fileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
           mediaType: isVideo ? MediaType.video : MediaType.image,
-          width: 0,
-          height: 0,
+          width: prior?.width ?? 0,
+          height: prior?.height ?? 0,
           sizeBytes: (entry['size'] as num?)?.toInt() ?? 0,
-          capturedAt: DateTime.now().toUtc(),
+          capturedAt: prior?.capturedAt ?? DateTime.now().toUtc(),
+          exif: prior?.exif,
+          durationMs: prior?.durationMs,
+          codec: prior?.codec ?? (isVideo ? ext.toUpperCase() : null),
           isFavorite: favShas.contains(sha),
         ),
       );
@@ -213,9 +368,31 @@ class GitHubStorageProvider implements StorageProvider {
       albums: albums,
       syncedAt: DateTime.now().toUtc(),
       hasLumesteadFolder: hasLumestead,
+      isFromOfflineCache: false,
     );
     _snapshotCache[cacheKey] = snapshot;
+    await localDb?.saveLibrarySnapshot(
+      cacheKey: cacheKey,
+      etag: nextEtag,
+      snapshot: snapshot,
+    );
     return snapshot;
+  }
+
+  /// Extracts unique folder paths present across the current cached tree/snapshot.
+  List<String> listFoldersFromSnapshot(LibrarySnapshot snapshot) {
+    final dirs = <String>{};
+    for (final item in snapshot.items) {
+      final parts = item.path.split('/');
+      if (parts.length > 1) {
+        dirs.add(parts.first);
+        if (parts.length > 2) {
+          dirs.add('${parts[0]}/${parts[1]}');
+        }
+      }
+    }
+    final sorted = dirs.toList()..sort();
+    return sorted;
   }
 
   /// Fallback breadth-first non-recursive traversal when GitHub truncates
@@ -320,6 +497,44 @@ class GitHubStorageProvider implements StorageProvider {
     required MediaItem item,
     ThumbnailSize? preferredSize,
   }) async {
+    final edge = preferredSize?.maxEdgePx ?? 0;
+    final cached = await thumbCache.get(item.blobSha, edge);
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+
+    final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
+    if (readOnlyPreview && cleanBroker.isNotEmpty) {
+      final resp = await _sendWithRateLimit(
+        method: 'GET',
+        url: Uri.parse(
+          '$cleanBroker/api/media/${repo.owner}/${repo.name}/${item.blobSha}',
+        ),
+        extraHeaders: const {'Accept': '*/*'},
+      );
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw GitHubStorageException(resp.statusCode, resp.bodyText);
+      }
+      await thumbCache.put(item.blobSha, edge, resp.bodyBytes);
+      return resp.bodyBytes;
+    }
+
+    // Opt-in repo thumbnail shortcut when requesting a thumbnail (ADR-003)
+    final repoThumbSha = _repoThumbShaMap[repo.fullName]?[item.blobSha];
+    if (preferredSize != null && repoThumbSha != null) {
+      final thumbResp = await _sendWithRateLimit(
+        method: 'GET',
+        url: Uri.parse(
+          '$_apiBase/repos/${repo.owner}/${repo.name}/git/blobs/$repoThumbSha',
+        ),
+        extraHeaders: const {'Accept': 'application/vnd.github.raw+json'},
+      );
+      if (thumbResp.statusCode >= 200 && thumbResp.statusCode < 300) {
+        await thumbCache.put(item.blobSha, edge, thumbResp.bodyBytes);
+        return thumbResp.bodyBytes;
+      }
+    }
+
     final resp = await _sendWithRateLimit(
       method: 'GET',
       url: Uri.parse(
@@ -330,7 +545,78 @@ class GitHubStorageProvider implements StorageProvider {
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw GitHubStorageException(resp.statusCode, resp.bodyText);
     }
-    return resp.bodyBytes;
+
+    final rawBytes = resp.bodyBytes;
+    if (item.isVideo) {
+      // Cache raw clip header/bytes cleanly when requested; poster probe attaches in Phase 3
+      await thumbCache.put(item.blobSha, 0, rawBytes);
+      return rawBytes;
+    }
+
+    // Cache original bytes
+    await thumbCache.put(item.blobSha, 0, rawBytes);
+
+    // Enrich EXIF & dimensions off-UI isolate if not yet parsed
+    if (item.width == 0 || item.exif == null) {
+      final meta = await decoder.extractMetadata(rawBytes, item.fileName);
+      if (meta.width > 0 || meta.exif != null || meta.capturedAt != null) {
+        _enrichSnapshotItem(
+          item.blobSha,
+          width: meta.width > 0 ? meta.width : null,
+          height: meta.height > 0 ? meta.height : null,
+          capturedAt: meta.capturedAt,
+          exif: meta.exif,
+        );
+      }
+    }
+
+    if (preferredSize != null) {
+      final probe = await decoder.probeHeader(rawBytes, item.fileName);
+      if (probe.isSupported) {
+        final resized = await decoder.decodeAndResizeToWebp(
+          sourceBytes: rawBytes,
+          fileName: item.fileName,
+          maxEdgePx: preferredSize.maxEdgePx,
+        );
+        if (resized.isNotEmpty) {
+          await thumbCache.put(item.blobSha, edge, resized);
+          return resized;
+        }
+      }
+    }
+
+    return rawBytes;
+  }
+
+  void _enrichSnapshotItem(
+    String blobSha, {
+    int? width,
+    int? height,
+    DateTime? capturedAt,
+    ExifSummary? exif,
+  }) {
+    for (final entry in _snapshotCache.entries) {
+      final snap = entry.value;
+      final idx = snap.items.indexWhere((m) => m.blobSha == blobSha);
+      if (idx == -1) continue;
+      final updated = snap.items[idx].copyWith(
+        width: width,
+        height: height,
+        capturedAt: capturedAt,
+        exif: exif,
+      );
+      final nextItems = List<MediaItem>.from(snap.items)..[idx] = updated;
+      _snapshotCache[entry.key] = LibrarySnapshot(
+        repository: snap.repository,
+        branch: snap.branch,
+        items: nextItems,
+        albums: snap.albums,
+        syncedAt: snap.syncedAt,
+        hasLumesteadFolder: snap.hasLumesteadFolder,
+        isFromOfflineCache: snap.isFromOfflineCache,
+      );
+      localDb?.updateMediaItemMetadata(entry.key, updated);
+    }
   }
 
   @override
@@ -682,7 +968,8 @@ class GitHubStorageProvider implements StorageProvider {
       final headers = <String, String>{
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        if (!readOnlyPreview && token != null && token.isNotEmpty)
+          'Authorization': 'Bearer $token',
         if (body != null) 'Content-Type': 'application/json',
         ...extraHeaders,
       };
@@ -693,19 +980,38 @@ class GitHubStorageProvider implements StorageProvider {
         body: body != null ? jsonEncode(body) : null,
       );
 
+      final rlLimit = int.tryParse(resp.headers['x-ratelimit-limit'] ?? '');
+      final rlRemaining = int.tryParse(
+        resp.headers['x-ratelimit-remaining'] ?? '',
+      );
+      final rlReset = int.tryParse(resp.headers['x-ratelimit-reset'] ?? '');
+      if (rlLimit != null && rlRemaining != null) {
+        rateLimitNotifier.value = RateLimitStatus(
+          limit: rlLimit,
+          remaining: rlRemaining,
+          resetAt: rlReset != null
+              ? DateTime.fromMillisecondsSinceEpoch(rlReset * 1000, isUtc: true)
+              : null,
+          updatedAt: DateTime.now().toUtc(),
+        );
+      }
+
+      if (resp.statusCode == 401) {
+        onAuthInvalidated?.call();
+        throw GitHubAuthRequiredException(resp.bodyText);
+      }
+
       if (resp.statusCode == 403 || resp.statusCode == 429) {
         final retryAfter = int.tryParse(resp.headers['retry-after'] ?? '');
-        final remaining = int.tryParse(
-          resp.headers['x-ratelimit-remaining'] ?? '',
-        );
-        final reset = int.tryParse(resp.headers['x-ratelimit-reset'] ?? '');
         if (attempt < rateLimitPolicy.maxAttempts - 1 &&
-            (retryAfter != null || remaining == 0 || resp.statusCode == 429)) {
+            (retryAfter != null ||
+                rlRemaining == 0 ||
+                resp.statusCode == 429)) {
           final wait = rateLimitPolicy.computeDelay(
             attempt: attempt,
             retryAfterSeconds: retryAfter,
-            rateLimitRemaining: remaining,
-            rateLimitResetEpochSeconds: reset,
+            rateLimitRemaining: rlRemaining,
+            rateLimitResetEpochSeconds: rlReset,
           );
           await Future<void>.delayed(wait);
           continue;

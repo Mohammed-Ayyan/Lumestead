@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
@@ -9,6 +12,7 @@ import '../../design_system/components/lumestead_app_shell.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_dialog.dart';
 import '../../design_system/components/lumestead_icon_button.dart';
+import '../../design_system/components/lumestead_input.dart';
 import '../../design_system/components/lumestead_state_view.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
@@ -18,7 +22,8 @@ import '../../design_system/tokens/lumestead_spacing.dart';
 enum _OnboardingStep { intro, connect, repository, limits }
 
 /// Guided first-run setup flow introducing self-owned GitHub photo storage,
-/// mock account connection, repository privacy screening, and Git size limits.
+/// live GitHub authentication (Device Flow / hosted OAuth), repository privacy
+/// screening, and Git size limits.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -28,24 +33,54 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   _OnboardingStep _step = _OnboardingStep.intro;
-  bool _mockAccountConnected = false;
-  bool _isConnecting = false;
   String? _selectedRepoId;
+  late final TextEditingController _clientIdController;
 
-  Future<void> _connectMockGitHub() async {
-    setState(() => _isConnecting = true);
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    if (!mounted) return;
-    setState(() {
-      _isConnecting = false;
-      _mockAccountConnected = true;
-    });
-    ref
-        .read(toastQueueProvider.notifier)
-        .show(
-          'Connected mock GitHub account @studio-lumestead (Device Flow preview)',
-          tone: LumesteadToastTone.success,
-        );
+  @override
+  void initState() {
+    super.initState();
+    _clientIdController = TextEditingController(
+      text: ref.read(githubClientIdProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _clientIdController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startSignIn() async {
+    const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
+    if (isHostedWeb) {
+      if (AppConfig.authBrokerUrl.trim().isEmpty) {
+        ref
+            .read(toastQueueProvider.notifier)
+            .show(
+              'LUMESTEAD_GITHUB_AUTH_BROKER_URL is not configured for hosted web login.',
+              tone: LumesteadToastTone.danger,
+            );
+        return;
+      }
+      final broker = AppConfig.authBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
+      final next = Uri.encodeQueryComponent(Uri.base.origin);
+      final uri = Uri.parse('$broker/auth/login?next=$next');
+      await launchUrl(uri, webOnlyWindowName: '_self');
+      return;
+    }
+
+    final clientId = _clientIdController.text.trim();
+    if (clientId.isEmpty) {
+      ref
+          .read(toastQueueProvider.notifier)
+          .show(
+            'Enter your GitHub App Client ID (or pass --dart-define=LUMESTEAD_GITHUB_CLIENT_ID=...).',
+            tone: LumesteadToastTone.warning,
+          );
+      return;
+    }
+    ref.read(githubClientIdProvider.notifier).setClientId(clientId);
+    await ref.read(authControllerProvider.notifier).startNativeDeviceFlow();
   }
 
   Future<void> _selectRepo(RepositoryDescriptor repo) async {
@@ -54,7 +89,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         context: context,
         title: 'Public repository warning',
         body: Text(
-          'All photographs, video clips, and embedded EXIF metadata (including GPS coordinates and camera serial details) uploaded to `${repo.fullName}` are world-readable on GitHub.',
+          'All photographs, video clips, and embedded EXIF metadata (including GPS coordinates and camera serial details) in `${repo.fullName}` are world-readable on GitHub.',
           style: LumesteadTheme.of(context).typography.bodyMedium,
         ),
         actions: [
@@ -77,6 +112,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     setState(() => _selectedRepoId = repo.id);
   }
 
+  Future<void> _openAppInstallationPage() async {
+    final slug = AppConfig.githubAppSlug.trim();
+    final url = slug.isEmpty
+        ? Uri.parse('https://github.com/settings/installations')
+        : Uri.parse('https://github.com/apps/$slug/installations/new');
+    await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
   void _finishOnboarding() {
     ref.read(onboardingCompletedProvider.notifier).complete();
     context.go('/');
@@ -88,6 +131,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final colors = theme.colors;
     final isDark = theme.isDark;
     final brightness = ref.watch(brightnessProvider);
+    final authState = ref.watch(authControllerProvider);
     final reposAsync = ref.watch(repositoriesProvider);
     final activeRepo = ref.watch(activeRepositoryProvider);
     final stripGps = ref.watch(stripLocationExifProvider);
@@ -100,7 +144,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            // Quiet editorial top bar
             Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: pad,
@@ -110,12 +153,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   Text(AppConfig.appName, style: theme.typography.displayHero),
                   const Spacer(),
-                  LumesteadButton(
-                    label: 'Skip to demo',
-                    variant: LumesteadButtonVariant.ghost,
-                    onPressed: _finishOnboarding,
-                  ),
-                  const SizedBox(width: LumesteadSpacing.xs),
+                  if (authState.isAuthenticated)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        right: LumesteadSpacing.xs,
+                      ),
+                      child: Text(
+                        '@${authState.accountLogin ?? 'connected'}',
+                        style: theme.typography.labelMedium.copyWith(
+                          color: colors.accentPrimary,
+                        ),
+                      ),
+                    ),
                   LumesteadIconButton(
                     icon: brightness == Brightness.dark
                         ? LumesteadIcons.lightMode
@@ -129,7 +178,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ],
               ),
             ),
-            // Step indicator bar
             Padding(
               padding: EdgeInsets.symmetric(horizontal: pad),
               child: _StepProgressBar(currentStep: _step),
@@ -142,14 +190,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     constraints: const BoxConstraints(maxWidth: 960),
                     child: switch (_step) {
                       _OnboardingStep.intro => _IntroView(
+                        isReauthRequired:
+                            authState.status == AuthStatus.reauthRequired,
+                        authMessage: authState.message,
                         onNext: () =>
                             setState(() => _step = _OnboardingStep.connect),
-                        onSkip: _finishOnboarding,
                       ),
                       _OnboardingStep.connect => _ConnectView(
-                        connected: _mockAccountConnected,
-                        isConnecting: _isConnecting,
-                        onConnect: _connectMockGitHub,
+                        authState: authState,
+                        clientIdController: _clientIdController,
+                        onStartSignIn: _startSignIn,
+                        onCancelDeviceFlow: () => ref
+                            .read(authControllerProvider.notifier)
+                            .cancelDeviceFlow(),
+                        onCopyCode: (code) async {
+                          await Clipboard.setData(ClipboardData(text: code));
+                          ref
+                              .read(toastQueueProvider.notifier)
+                              .show(
+                                'Device code $code copied to clipboard',
+                                tone: LumesteadToastTone.success,
+                              );
+                        },
+                        onOpenDeviceUrl: (uri) => launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        ),
                         onBack: () =>
                             setState(() => _step = _OnboardingStep.intro),
                         onNext: () =>
@@ -158,14 +224,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       _OnboardingStep.repository => _ChooseRepoView(
                         reposAsync: reposAsync,
                         selectedId: selectedId,
+                        activeRepo: activeRepo,
                         onSelectRepo: _selectRepo,
+                        onOpenInstallations: _openAppInstallationPage,
+                        onRefreshRepos: () =>
+                            ref.invalidate(repositoriesProvider),
                         onBack: () =>
                             setState(() => _step = _OnboardingStep.connect),
                         onNext: () =>
                             setState(() => _step = _OnboardingStep.limits),
                       ),
                       _OnboardingStep.limits => _PrivacyLimitsView(
-                        repoLabel: activeRepo?.fullName ?? 'Memories Archive',
+                        repoLabel:
+                            activeRepo?.fullName ?? 'Selected repository',
                         isPublicRepo: activeRepo?.isPublic ?? false,
                         stripGps: stripGps,
                         onToggleStripGps: () => ref
@@ -250,10 +321,15 @@ class _StepProgressBar extends StatelessWidget {
 }
 
 class _IntroView extends StatelessWidget {
-  const _IntroView({required this.onNext, required this.onSkip});
+  const _IntroView({
+    required this.isReauthRequired,
+    required this.authMessage,
+    required this.onNext,
+  });
 
+  final bool isReauthRequired;
+  final String? authMessage;
   final VoidCallback onNext;
-  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +339,33 @@ class _IntroView extends StatelessWidget {
     final copyColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (isReauthRequired) ...[
+          Container(
+            padding: const EdgeInsets.all(LumesteadSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: LumesteadRadius.mdAll,
+              border: Border.all(color: colors.warning),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  LumesteadIcons.warning,
+                  size: LumesteadSizes.iconMd,
+                  color: colors.warning,
+                ),
+                const SizedBox(width: LumesteadSpacing.sm),
+                Expanded(
+                  child: Text(
+                    authMessage ?? 'GitHub access expired or was revoked. Sign in again to resume syncing.',
+                    style: theme.typography.caption,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: LumesteadSpacing.md),
+        ],
         Container(
           padding: const EdgeInsets.symmetric(
             horizontal: LumesteadSpacing.sm,
@@ -284,7 +387,7 @@ class _IntroView extends StatelessWidget {
         ),
         const SizedBox(height: LumesteadSpacing.md),
         Text(
-          'Lumestead turns your own GitHub repositories into a fast, curated photography library—with zero subscription fees, no cloud lock-in, and open JSON sidecar metadata under `.lumestead/`.',
+          'Lumestead turns your own GitHub repositories into a fast, curated photography library—with zero subscription fees, no third-party media servers, and open JSON sidecar metadata under `.lumestead/`.',
           style: theme.typography.bodyMedium.copyWith(
             color: colors.textSecondary,
           ),
@@ -293,7 +396,7 @@ class _IntroView extends StatelessWidget {
         const _FeatureBullet(
           icon: LumesteadIcons.lock,
           title: 'Private by default',
-          subtitle: 'Tokens remain in your OS Keychain / Credential Manager and never touch third-party servers.',
+          subtitle: 'Tokens remain in your OS Keychain / Credential Manager and never touch Lumestead servers.',
         ),
         const SizedBox(height: LumesteadSpacing.sm),
         const _FeatureBullet(
@@ -302,26 +405,15 @@ class _IntroView extends StatelessWidget {
           subtitle: 'Original photos and clips stay cleanly organized in folders you can inspect or clone anytime.',
         ),
         const SizedBox(height: LumesteadSpacing.lg),
-        Wrap(
-          spacing: LumesteadSpacing.sm,
-          runSpacing: LumesteadSpacing.sm,
-          children: [
-            LumesteadButton(
-              label: 'Set up workspace',
-              leadingIcon: LumesteadIcons.forward,
-              onPressed: onNext,
-            ),
-            LumesteadButton(
-              label: 'Browse 44 sample items',
-              variant: LumesteadButtonVariant.secondary,
-              onPressed: onSkip,
-            ),
-          ],
+        LumesteadButton(
+          label: isReauthRequired ? 'Reconnect GitHub' : 'Connect GitHub',
+          leadingIcon: LumesteadIcons.forward,
+          onPressed: onNext,
         ),
       ],
     );
 
-    final visualTriptych = _EditorialTriptych();
+    const visualOverview = _EditorialStorageOverview();
 
     if (theme.isExpanded) {
       return Padding(
@@ -331,7 +423,7 @@ class _IntroView extends StatelessWidget {
           children: [
             Expanded(flex: 6, child: copyColumn),
             const SizedBox(width: LumesteadSpacing.xxl),
-            Expanded(flex: 5, child: visualTriptych),
+            const Expanded(flex: 5, child: visualOverview),
           ],
         ),
       );
@@ -340,7 +432,7 @@ class _IntroView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        visualTriptych,
+        visualOverview,
         const SizedBox(height: LumesteadSpacing.lg),
         copyColumn,
       ],
@@ -348,13 +440,15 @@ class _IntroView extends StatelessWidget {
   }
 }
 
-class _EditorialTriptych extends StatelessWidget {
+class _EditorialStorageOverview extends StatelessWidget {
+  const _EditorialStorageOverview();
+
   @override
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
-      padding: const EdgeInsets.all(LumesteadSpacing.sm),
+      padding: const EdgeInsets.all(LumesteadSpacing.lg),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: LumesteadRadius.mdAll,
@@ -363,75 +457,78 @@ class _EditorialTriptych extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 16 / 10,
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: ClipRRect(
-                    borderRadius: LumesteadRadius.gridTileAll,
-                    child: Image.asset(
-                      'assets/demo/photos/lumestead_demo_002.jpg',
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: LumesteadSpacing.gridGapExpanded),
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: LumesteadRadius.gridTileAll,
-                          child: Image.asset(
-                            'assets/demo/photos/lumestead_demo_005.jpg',
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            height: double.infinity,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: LumesteadSpacing.gridGapExpanded),
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: LumesteadRadius.gridTileAll,
-                          child: Image.asset(
-                            'assets/demo/photos/lumestead_demo_006.jpg',
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            height: double.infinity,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: LumesteadSpacing.xs),
           Row(
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: colors.accentPrimary,
-                  borderRadius: LumesteadRadius.pillAll,
-                ),
+              Icon(
+                LumesteadIcons.repo,
+                size: LumesteadSizes.iconMd,
+                color: colors.accentPrimary,
               ),
               const SizedBox(width: LumesteadSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Sample demo catalogue · 41 CC0 photographs & 3 public-domain clips',
-                  style: theme.typography.caption,
-                ),
+              Text(
+                'Repository Architecture',
+                style: theme.typography.titleMedium,
               ),
             ],
+          ),
+          const SizedBox(height: LumesteadSpacing.md),
+          const _ArchLine(
+            icon: LumesteadIcons.folder,
+            label: '2026/kyoto-autumn/',
+            note: 'Plain originals & nested folders',
+          ),
+          const SizedBox(height: LumesteadSpacing.sm),
+          const _ArchLine(
+            icon: LumesteadIcons.albums,
+            label: '.lumestead/albums/*.json',
+            note: 'Portable curated & smart albums',
+          ),
+          const SizedBox(height: LumesteadSpacing.sm),
+          const _ArchLine(
+            icon: LumesteadIcons.shield,
+            label: 'Local Drift SQLite Index',
+            note: 'ETag-cached metadata · zero stored blobs',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArchLine extends StatelessWidget {
+  const _ArchLine({
+    required this.icon,
+    required this.label,
+    required this.note,
+  });
+
+  final IconData icon;
+  final String label;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    return Container(
+      padding: const EdgeInsets.all(LumesteadSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        borderRadius: LumesteadRadius.smAll,
+        border: Border.all(color: colors.hairline),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: LumesteadSizes.iconMd, color: colors.accentPrimary),
+          const SizedBox(width: LumesteadSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: theme.typography.labelMedium),
+                Text(note, style: theme.typography.caption),
+              ],
+            ),
           ),
         ],
       ),
@@ -441,16 +538,22 @@ class _EditorialTriptych extends StatelessWidget {
 
 class _ConnectView extends StatelessWidget {
   const _ConnectView({
-    required this.connected,
-    required this.isConnecting,
-    required this.onConnect,
+    required this.authState,
+    required this.clientIdController,
+    required this.onStartSignIn,
+    required this.onCancelDeviceFlow,
+    required this.onCopyCode,
+    required this.onOpenDeviceUrl,
     required this.onBack,
     required this.onNext,
   });
 
-  final bool connected;
-  final bool isConnecting;
-  final VoidCallback onConnect;
+  final AuthState authState;
+  final TextEditingController clientIdController;
+  final VoidCallback onStartSignIn;
+  final VoidCallback onCancelDeviceFlow;
+  final ValueChanged<String> onCopyCode;
+  final ValueChanged<Uri> onOpenDeviceUrl;
   final VoidCallback onBack;
   final VoidCallback onNext;
 
@@ -458,78 +561,196 @@ class _ConnectView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
+    const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
+    final challenge = authState.challenge;
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 620),
+      constraints: const BoxConstraints(maxWidth: 640),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Connect GitHub', style: theme.typography.displayHero),
           const SizedBox(height: LumesteadSpacing.xs),
           Text(
-            'Installed Lumestead apps authenticate directly with GitHub via Device Flow and store expiring credentials (`ghu_` 8-hour token + rotated `ghr_` refresh token) inside native OS secure storage.',
+            isHostedWeb
+                ? 'Hosted Preview signs you in via OAuth PKCE with an HttpOnly session cookie scoped strictly to read-only repository access.'
+                : 'Native Lumestead apps authenticate directly with GitHub via Device Flow and store expiring tokens inside OS secure storage.',
             style: theme.typography.bodyMedium.copyWith(
               color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: LumesteadSpacing.lg),
+          if (!isHostedWeb && !authState.isAuthenticated) ...[
+            LumesteadTextField(
+              controller: clientIdController,
+              label: 'GitHub App Client ID',
+              placeholder: 'Iv23li...',
+              helperText: 'Provided automatically when built with --dart-define-from-file, or paste your own self-hosted GitHub App Client ID.',
+              leadingIcon: LumesteadIcons.repo,
+              enabled: authState.status != AuthStatus.authorizing,
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+          ],
+          if (authState.message != null &&
+              authState.status != AuthStatus.authenticated) ...[
+            Container(
+              padding: const EdgeInsets.all(LumesteadSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: LumesteadRadius.mdAll,
+                border: Border.all(color: colors.danger),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    LumesteadIcons.error,
+                    size: LumesteadSizes.iconMd,
+                    color: colors.danger,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      authState.message!,
+                      style: theme.typography.caption,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+          ],
           Container(
             padding: const EdgeInsets.all(LumesteadSpacing.lg),
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: LumesteadRadius.mdAll,
               border: Border.all(
-                color: connected ? colors.accentPrimary : colors.hairline,
+                color: authState.isAuthenticated
+                    ? colors.accentPrimary
+                    : colors.hairline,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      connected
-                          ? LumesteadIcons.checkCircle
-                          : LumesteadIcons.repo,
-                      size: LumesteadSizes.iconLg,
-                      color: connected
-                          ? colors.accentPrimary
-                          : colors.textSecondary,
+                if (authState.isAuthenticated) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        LumesteadIcons.checkCircle,
+                        size: LumesteadSizes.iconLg,
+                        color: colors.accentPrimary,
+                      ),
+                      const SizedBox(width: LumesteadSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Signed in as @${authState.accountLogin ?? 'connected'}',
+                              style: theme.typography.titleMedium,
+                            ),
+                            Text(
+                              'GitHub App authorization active · read-only repository discovery ready',
+                              style: theme.typography.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (authState.status == AuthStatus.authorizing &&
+                    challenge != null) ...[
+                  Text(
+                    'Enter this code on GitHub',
+                    style: theme.typography.titleMedium,
+                  ),
+                  const SizedBox(height: LumesteadSpacing.xs),
+                  Text(
+                    'Waiting for GitHub Device Flow confirmation. Never share this code with anyone else.',
+                    style: theme.typography.caption,
+                  ),
+                  const SizedBox(height: LumesteadSpacing.md),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LumesteadSpacing.md,
+                      vertical: LumesteadSpacing.md,
                     ),
-                    const SizedBox(width: LumesteadSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            connected
-                                ? 'Signed in as @studio-lumestead'
-                                : 'Phase 1 Mock Account Connection',
-                            style: theme.typography.titleMedium,
-                          ),
-                          Text(
-                            connected
-                                ? 'Least-privilege repo metadata & contents simulation active'
-                                : 'Test full navigation and privacy gates using bundled mock repositories.',
-                            style: theme.typography.caption,
-                          ),
-                        ],
+                    decoration: BoxDecoration(
+                      color: colors.surfaceRaised,
+                      borderRadius: LumesteadRadius.smAll,
+                      border: Border.all(color: colors.accentPrimary),
+                    ),
+                    child: Text(
+                      challenge.userCode,
+                      style: theme.typography.displayHero.copyWith(
+                        letterSpacing: 3,
+                        color: colors.accentPrimary,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: LumesteadSpacing.md),
-                LumesteadButton(
-                  label: connected
-                      ? 'Reconnect mock account'
-                      : 'Connect mock GitHub account',
-                  leadingIcon: LumesteadIcons.branch,
-                  isLoading: isConnecting,
-                  variant: connected
-                      ? LumesteadButtonVariant.secondary
-                      : LumesteadButtonVariant.primary,
-                  onPressed: onConnect,
-                ),
+                  ),
+                  const SizedBox(height: LumesteadSpacing.md),
+                  Wrap(
+                    spacing: LumesteadSpacing.sm,
+                    runSpacing: LumesteadSpacing.sm,
+                    children: [
+                      LumesteadButton(
+                        label: 'Copy code',
+                        leadingIcon: LumesteadIcons.check,
+                        variant: LumesteadButtonVariant.secondary,
+                        onPressed: () => onCopyCode(challenge.userCode),
+                      ),
+                      LumesteadButton(
+                        label: 'Open github.com/login/device',
+                        leadingIcon: LumesteadIcons.publicGlobe,
+                        onPressed: () =>
+                            onOpenDeviceUrl(challenge.verificationUri),
+                      ),
+                      LumesteadButton(
+                        label: 'Cancel',
+                        variant: LumesteadButtonVariant.ghost,
+                        onPressed: onCancelDeviceFlow,
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  Row(
+                    children: [
+                      Icon(
+                        LumesteadIcons.repo,
+                        size: LumesteadSizes.iconLg,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(width: LumesteadSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Sign in with GitHub',
+                              style: theme.typography.titleMedium,
+                            ),
+                            Text(
+                              isHostedWeb
+                                  ? 'Redirects to GitHub OAuth and returns to this preview.'
+                                  : 'Generates a one-time 8-character device verification code.',
+                              style: theme.typography.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: LumesteadSpacing.md),
+                  LumesteadButton(
+                    label: isHostedWeb
+                        ? 'Continue with GitHub'
+                        : 'Start GitHub Device Sign-In',
+                    leadingIcon: LumesteadIcons.branch,
+                    onPressed: onStartSignIn,
+                  ),
+                ],
               ],
             ),
           ),
@@ -546,7 +767,7 @@ class _ConnectView extends StatelessWidget {
               LumesteadButton(
                 label: 'Choose repository',
                 leadingIcon: LumesteadIcons.forward,
-                onPressed: onNext,
+                onPressed: authState.isAuthenticated ? onNext : null,
               ),
             ],
           ),
@@ -560,14 +781,20 @@ class _ChooseRepoView extends StatelessWidget {
   const _ChooseRepoView({
     required this.reposAsync,
     required this.selectedId,
+    required this.activeRepo,
     required this.onSelectRepo,
+    required this.onOpenInstallations,
+    required this.onRefreshRepos,
     required this.onBack,
     required this.onNext,
   });
 
   final AsyncValue<List<RepositoryDescriptor>> reposAsync;
   final String? selectedId;
+  final RepositoryDescriptor? activeRepo;
   final ValueChanged<RepositoryDescriptor> onSelectRepo;
+  final VoidCallback onOpenInstallations;
+  final VoidCallback onRefreshRepos;
   final VoidCallback onBack;
   final VoidCallback onNext;
 
@@ -584,38 +811,69 @@ class _ChooseRepoView extends StatelessWidget {
           Text('Choose a repository', style: theme.typography.displayHero),
           const SizedBox(height: LumesteadSpacing.xs),
           Text(
-            'Select the GitHub repository used for this library. Lumestead never flips a repository public—and always warns you before opening a public repository.',
+            'Only repositories where you installed the Lumestead GitHub App appear below. Lumestead never flips a repository public—and always requires explicit acknowledgement for public repositories.',
             style: theme.typography.bodyMedium.copyWith(
               color: colors.textSecondary,
             ),
+          ),
+          const SizedBox(height: LumesteadSpacing.md),
+          Wrap(
+            spacing: LumesteadSpacing.sm,
+            runSpacing: LumesteadSpacing.sm,
+            children: [
+              LumesteadButton(
+                label: 'Install on repositories',
+                leadingIcon: LumesteadIcons.publicGlobe,
+                variant: LumesteadButtonVariant.secondary,
+                onPressed: onOpenInstallations,
+              ),
+              LumesteadButton(
+                label: 'Refresh list',
+                leadingIcon: LumesteadIcons.refresh,
+                variant: LumesteadButtonVariant.secondary,
+                onPressed: onRefreshRepos,
+              ),
+            ],
           ),
           const SizedBox(height: LumesteadSpacing.lg),
           reposAsync.when(
             loading: () => Padding(
               padding: const EdgeInsets.all(LumesteadSpacing.md),
               child: Text(
-                'Loading repositories…',
+                'Loading installed repositories…',
                 style: theme.typography.bodyMedium,
               ),
             ),
-            error: (_, _) => const LumesteadStateView(
+            error: (err, _) => LumesteadStateView(
               kind: LumesteadStateKind.error,
-              title: 'Unable to load repositories',
-              message: 'Check mock storage provider configuration.',
+              title: 'Unable to load installations',
+              message: err.toString(),
+              primaryActionLabel: 'Retry',
+              onPrimaryAction: onRefreshRepos,
             ),
-            data: (repos) => Column(
-              children: [
-                for (final repo in repos)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
-                    child: _RepoOptionTile(
-                      repo: repo,
-                      selected: repo.id == selectedId,
-                      onTap: () => onSelectRepo(repo),
-                    ),
+            data: (repos) => repos.isEmpty
+                ? LumesteadStateView(
+                    kind: LumesteadStateKind.empty,
+                    title: 'No repositories installed yet',
+                    message: 'Install the Lumestead GitHub App on at least one photo repository on GitHub, then click Refresh list.',
+                    primaryActionLabel: 'Install on GitHub',
+                    onPrimaryAction: onOpenInstallations,
+                  )
+                : Column(
+                    children: [
+                      for (final repo in repos)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: LumesteadSpacing.xs,
+                          ),
+                          child: _RepoOptionTile(
+                            repo: repo,
+                            selected: repo.id == selectedId,
+                            onTap: () => onSelectRepo(repo),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
           const SizedBox(height: LumesteadSpacing.lg),
           Wrap(
@@ -630,7 +888,7 @@ class _ChooseRepoView extends StatelessWidget {
               LumesteadButton(
                 label: 'Review privacy & limits',
                 leadingIcon: LumesteadIcons.forward,
-                onPressed: onNext,
+                onPressed: activeRepo != null ? onNext : null,
               ),
             ],
           ),
@@ -748,7 +1006,7 @@ class _PrivacyLimitsView extends StatelessWidget {
           ),
           const SizedBox(height: LumesteadSpacing.xs),
           Text(
-            'Selected library: ${friendlyLibraryLabel(repoLabel)} (`$repoLabel`, ${isPublicRepo ? 'Public' : 'Private'}). Review Git limits before importing your archive:',
+            'Selected library: ${friendlyLibraryLabel(repoLabel)} (`$repoLabel`, ${isPublicRepo ? 'Public' : 'Private'}). Review Git limits before browsing your library:',
             style: theme.typography.bodyMedium.copyWith(
               color: colors.textSecondary,
             ),
@@ -760,7 +1018,7 @@ class _PrivacyLimitsView extends StatelessWidget {
             children: [
               _LimitCard(
                 title: '100 MiB per file',
-                detail: 'Git blocks pushes above 100 MiB and warns at 50 MiB. Large video clips show size guards pre-upload.',
+                detail: 'Git blocks files above 100 MiB and warns at 50 MiB. Large video clips show size guards.',
               ),
               _LimitCard(
                 title: '1–5 GB per repository',

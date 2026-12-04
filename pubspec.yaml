@@ -19,6 +19,16 @@ dependencies:
   crypto: ^3.0.8
   intl: ^0.20.2
   lucide_icons_flutter: ^4.0.5
+  dio: ^5.11.1
+  flutter_secure_storage: ^11.2.0
+  exif: ^3.3.0
+  image: ^4.13.1
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  sqlite3: ^3.9.2
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -35,8 +45,3 @@ flutter:
     - family: Fraunces
       fonts:
         - asset: assets/fonts/fraunces/Fraunces.ttf
-
-  assets:
-    - assets/demo/demo_catalog.json
-    - assets/demo/photos/
-    - assets/demo/videos/

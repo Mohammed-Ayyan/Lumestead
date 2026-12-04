@@ -5,10 +5,10 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-VID_DIR = ROOT / "assets" / "demo" / "videos"
+VID_DIR = ROOT / "tools" / "seed_assets" / "videos"
 VID_DIR.mkdir(parents=True, exist_ok=True)
-CAT_PATH = ROOT / "assets" / "demo" / "demo_catalog.json"
-LIC_PATH = ROOT / "assets" / "demo" / "LICENSES.md"
+CAT_PATH = ROOT / "tools" / "seed_assets" / "demo_catalog.json"
+LIC_PATH = ROOT / "tools" / "seed_assets" / "LICENSES.md"
 
 SOURCES = [
     (
@@ -97,8 +97,8 @@ def main() -> int:
         videos.append(
             {
                 "id": f"demo-video-{i:02d}",
-                "assetPath": f"assets/demo/videos/{mp4.name}",
-                "posterAssetPath": f"assets/demo/videos/{poster.name}",
+                "assetPath": f"tools/seed_assets/videos/{mp4.name}",
+                "posterAssetPath": f"tools/seed_assets/videos/{poster.name}",
                 "fileName": mp4.name,
                 "title": title,
                 "mediaType": "video",

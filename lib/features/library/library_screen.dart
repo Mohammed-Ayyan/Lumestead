@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -6,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
+import '../../data/providers/github/github_storage_provider.dart';
+import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
@@ -119,7 +122,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
-    final simState = ref.watch(simulatedLibraryStateProvider);
+    final simState = kDebugMode
+        ? ref.watch(simulatedLibraryStateProvider)
+        : SimulatedLibraryState.normal;
+    final authState = ref.watch(authControllerProvider);
     final libraryAsync = ref.watch(libraryControllerProvider);
     final layoutMode = ref.watch(galleryLayoutModeProvider);
     final sortOrder = ref.watch(gallerySortOrderProvider);
@@ -127,28 +133,55 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final selectedIds = ref.watch(selectedMediaIdsProvider);
     final canWrite = ref.watch(storageProvider).capabilities.canWrite;
 
-    if (simState != SimulatedLibraryState.normal) {
+    if (kDebugMode && simState != SimulatedLibraryState.normal) {
       return _buildSimulatedState(context, simState);
+    }
+
+    if (authState.status == AuthStatus.reauthRequired ||
+        !authState.isAuthenticated) {
+      return LumesteadStateView(
+        kind: LumesteadStateKind.error,
+        title: authState.status == AuthStatus.reauthRequired
+            ? 'GitHub session expired or revoked'
+            : 'Connect GitHub to view your library',
+        message: authState.message ?? 'Sign in with GitHub Device Flow or hosted preview to load your repositories.',
+        primaryActionLabel: 'Connect GitHub',
+        onPrimaryAction: () => context.go('/onboarding'),
+      );
     }
 
     return libraryAsync.when(
       loading: () => _buildLoadingSkeleton(context),
-      error: (err, _) => LumesteadStateView(
-        kind: LumesteadStateKind.error,
-        title: 'Unable to load repository',
-        message:
-            'Check your connection or repository permissions and try again.',
-        primaryActionLabel: 'Retry sync',
-        onPrimaryAction: () =>
-            ref.read(libraryControllerProvider.notifier).refresh(),
-      ),
+      error: (err, _) {
+        final isAuthErr = err is GitHubAuthRequiredException;
+        return LumesteadStateView(
+          kind: isAuthErr
+              ? LumesteadStateKind.error
+              : LumesteadStateKind.offline,
+          title: isAuthErr
+              ? 'Authentication required'
+              : 'Unable to load repository',
+          message: isAuthErr
+              ? 'Your GitHub token expired or was revoked. Sign in again to continue.'
+              : 'Check your connection or repository permissions and try again.',
+          primaryActionLabel: isAuthErr ? 'Sign in again' : 'Retry sync',
+          onPrimaryAction: () {
+            if (isAuthErr) {
+              context.go('/onboarding');
+            } else {
+              ref.read(libraryControllerProvider.notifier).refresh();
+            }
+          },
+        );
+      },
       data: (snapshot) {
         if (snapshot == null) {
-          return const LumesteadStateView(
+          return LumesteadStateView(
             kind: LumesteadStateKind.empty,
             title: 'No repository connected',
-            message:
-                'Select or connect a GitHub repository to browse your library.',
+            message: 'Install Lumestead on at least one GitHub repository to start browsing.',
+            primaryActionLabel: 'Choose repository',
+            onPrimaryAction: () => context.go('/onboarding'),
           );
         }
 
@@ -207,8 +240,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           children: [
                             _HeaderRow(
                               heading: heading,
-                              subtitle:
-                                  '$photoCount photos · $videoCount videos',
+                              subtitle: snapshot.isFromOfflineCache
+                                  ? '$photoCount photos · $videoCount videos · Offline cache'
+                                  : '$photoCount photos · $videoCount videos',
                               isReadOnly: !canWrite,
                               layoutMode: layoutMode,
                               sortOrder: sortOrder,
@@ -307,6 +341,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     else
                       ..._buildTimelineSlivers(
                         context: context,
+                        repo: snapshot.repository,
                         items: items,
                         layoutMode: layoutMode,
                         selectedIds: selectedIds,
@@ -415,6 +450,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   List<Widget> _buildTimelineSlivers({
     required BuildContext context,
+    required RepositoryDescriptor repo,
     required List<MediaItem> items,
     required GalleryLayoutMode layoutMode,
     required Set<String> selectedIds,
@@ -492,6 +528,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   final item = entry.value[index];
                   return LumesteadMediaTile(
                     item: item,
+                    bytesLoader: () => ref.read(
+                      mediaBytesProvider((
+                        repo: repo,
+                        item: item,
+                        preferredSize: ThumbnailSize.grid256,
+                      )).future,
+                    ),
                     isSelected: selectedIds.contains(item.id),
                     selectionMode: selectedIds.isNotEmpty,
                     onOpen: () => context.push('/viewer/${item.id}'),

@@ -49,6 +49,17 @@ class ExifSummary {
     return parts.join(' · ');
   }
 
+  Map<String, dynamic> toJson() => {
+    if (cameraMake != null) 'cameraMake': cameraMake,
+    if (cameraModel != null) 'cameraModel': cameraModel,
+    if (lensModel != null) 'lensModel': lensModel,
+    if (focalLengthMm != null) 'focalLengthMm': focalLengthMm,
+    if (aperture != null) 'aperture': aperture,
+    if (iso != null) 'iso': iso,
+    if (shutterSpeed != null) 'shutterSpeed': shutterSpeed,
+    'hasGpsLocation': hasGpsLocation,
+  };
+
   factory ExifSummary.fromJson(Map<String, dynamic> json) {
     return ExifSummary(
       cameraMake: json['cameraMake'] as String?,
@@ -81,8 +92,7 @@ class MediaItem {
     this.exif,
     this.isFavorite = false,
     this.albumIds = const [],
-    this.bundledAssetPath,
-    this.bundledPosterAssetPath,
+    this.posterBlobSha,
     this.license,
     this.author,
   });
@@ -102,8 +112,7 @@ class MediaItem {
   final ExifSummary? exif;
   final bool isFavorite;
   final List<String> albumIds;
-  final String? bundledAssetPath;
-  final String? bundledPosterAssetPath;
+  final String? posterBlobSha;
   final String? license;
   final String? author;
 
@@ -131,9 +140,13 @@ class MediaItem {
     String? path,
     String? fileName,
     String? title,
+    int? width,
+    int? height,
+    DateTime? capturedAt,
     bool? isFavorite,
     List<String>? albumIds,
     ExifSummary? exif,
+    String? posterBlobSha,
   }) {
     return MediaItem(
       id: id,
@@ -142,19 +155,67 @@ class MediaItem {
       fileName: fileName ?? this.fileName,
       title: title ?? this.title,
       mediaType: mediaType,
-      width: width,
-      height: height,
+      width: width ?? this.width,
+      height: height ?? this.height,
       sizeBytes: sizeBytes,
-      capturedAt: capturedAt,
+      capturedAt: capturedAt ?? this.capturedAt,
       durationMs: durationMs,
       codec: codec,
       exif: exif ?? this.exif,
       isFavorite: isFavorite ?? this.isFavorite,
       albumIds: albumIds ?? this.albumIds,
-      bundledAssetPath: bundledAssetPath,
-      bundledPosterAssetPath: bundledPosterAssetPath,
+      posterBlobSha: posterBlobSha ?? this.posterBlobSha,
       license: license,
       author: author,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'blobSha': blobSha,
+    'path': path,
+    'fileName': fileName,
+    'title': title,
+    'mediaType': mediaType.name,
+    'width': width,
+    'height': height,
+    'sizeBytes': sizeBytes,
+    'capturedAt': capturedAt.toUtc().toIso8601String(),
+    if (durationMs != null) 'durationMs': durationMs,
+    if (codec != null) 'codec': codec,
+    if (exif != null) 'exif': exif!.toJson(),
+    'isFavorite': isFavorite,
+    'albumIds': albumIds,
+    if (posterBlobSha != null) 'posterBlobSha': posterBlobSha,
+    if (license != null) 'license': license,
+    if (author != null) 'author': author,
+  };
+
+  factory MediaItem.fromJson(Map<String, dynamic> json) {
+    return MediaItem(
+      id: json['id'] as String,
+      blobSha: json['blobSha'] as String,
+      path: json['path'] as String,
+      fileName: json['fileName'] as String,
+      title: json['title'] as String,
+      mediaType: (json['mediaType'] as String?) == 'video'
+          ? MediaType.video
+          : MediaType.image,
+      width: (json['width'] as num?)?.toInt() ?? 0,
+      height: (json['height'] as num?)?.toInt() ?? 0,
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      capturedAt: DateTime.parse(json['capturedAt'] as String).toUtc(),
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      codec: json['codec'] as String?,
+      exif: json['exif'] is Map<String, dynamic>
+          ? ExifSummary.fromJson(json['exif'] as Map<String, dynamic>)
+          : null,
+      isFavorite: json['isFavorite'] as bool? ?? false,
+      albumIds: ((json['albumIds'] as List<dynamic>?) ?? const [])
+          .cast<String>(),
+      posterBlobSha: json['posterBlobSha'] as String?,
+      license: json['license'] as String?,
+      author: json['author'] as String?,
     );
   }
 }

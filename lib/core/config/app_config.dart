@@ -22,6 +22,11 @@ class AppConfig {
     defaultValue: '',
   );
 
+  static const String githubAppSlug = String.fromEnvironment(
+    'LUMESTEAD_GITHUB_APP_SLUG',
+    defaultValue: 'lumestead-readonly',
+  );
+
   static const String authBrokerUrl = String.fromEnvironment(
     'LUMESTEAD_GITHUB_AUTH_BROKER_URL',
     defaultValue: '',

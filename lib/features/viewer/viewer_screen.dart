@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
+import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
 import '../../design_system/components/lumestead_icon_button.dart';
 import '../../design_system/components/lumestead_state_view.dart';
@@ -199,7 +201,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                                   minScale: 1.0,
                                   maxScale: 5.0,
                                   child: Center(
-                                    child: _buildStageMedia(context, item),
+                                    child: _buildStageMedia(
+                                      context,
+                                      snapshot.repository,
+                                      item,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -256,6 +262,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   _buildVideoControlBar(context, item),
                 if (_chromeVisible && !theme.isCompact)
                   _FilmstripBar(
+                    repo: snapshot.repository,
                     items: items,
                     currentId: item.id,
                     onSelect: (id) {
@@ -274,21 +281,28 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  Widget _buildStageMedia(BuildContext context, MediaItem item) {
+  Widget _buildStageMedia(
+    BuildContext context,
+    RepositoryDescriptor repo,
+    MediaItem item,
+  ) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final asset = item.isVideo
-        ? item.bundledPosterAssetPath
-        : item.bundledAssetPath;
+    final ext = item.fileName.split('.').last.toUpperCase();
 
     if (!item.isVideo) {
-      return asset == null
-          ? const SizedBox.shrink()
-          : Image.asset(
-              asset,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            );
+      return LumesteadAsyncImage(
+        cacheKey: '${item.blobSha}_orig',
+        bytesLoader: () => ref.read(
+          mediaBytesProvider((repo: repo, item: item, preferredSize: null))
+              .future,
+        ),
+        fit: BoxFit.contain,
+        fallbackLabel: ext == 'HEIC' || ext == 'HEIF'
+            ? '$ext preview requires OS native codec'
+            : ext,
+        fallbackIcon: LumesteadIcons.camera,
+      );
     }
 
     return Padding(
@@ -299,31 +313,54 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         constraints: const BoxConstraints(maxWidth: 880),
         child: ClipRRect(
           borderRadius: LumesteadRadius.mdAll,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (asset != null) Image.asset(asset, fit: BoxFit.contain),
-              Container(
-                padding: const EdgeInsets.all(LumesteadSpacing.xs),
-                decoration: BoxDecoration(
-                  color: colors.overlaySurface,
-                  borderRadius: LumesteadRadius.pillAll,
-                  border: Border.all(
-                    color: colors.overlayInk.withValues(alpha: 0.25),
+          child: AspectRatio(
+            aspectRatio: item.aspectRatio > 0 ? item.aspectRatio : 16 / 9,
+            child: Container(
+              color: colors.surfaceRaised,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LumesteadIcons.film,
+                        size: LumesteadSizes.iconXl,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(height: LumesteadSpacing.sm),
+                      Text(
+                        '${item.fileName} (${item.codec ?? ext})',
+                        style: theme.typography.labelMedium,
+                      ),
+                    ],
                   ),
-                ),
-                child: LumesteadIconButton(
-                  icon: _videoPlaying
-                      ? LumesteadIcons.pause
-                      : LumesteadIcons.play,
-                  tooltip: _videoPlaying
-                      ? 'Pause clip preview'
-                      : 'Play clip (${item.codec ?? 'H.264 / MP4'})',
-                  variant: LumesteadIconButtonVariant.overlay,
-                  onPressed: () => _togglePlayback(item),
-                ),
+                  Positioned(
+                    bottom: LumesteadSpacing.md,
+                    child: Container(
+                      padding: const EdgeInsets.all(LumesteadSpacing.xs),
+                      decoration: BoxDecoration(
+                        color: colors.overlaySurface,
+                        borderRadius: LumesteadRadius.pillAll,
+                        border: Border.all(
+                          color: colors.overlayInk.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: LumesteadIconButton(
+                        icon: _videoPlaying
+                            ? LumesteadIcons.pause
+                            : LumesteadIcons.play,
+                        tooltip: _videoPlaying
+                            ? 'Pause clip preview'
+                            : 'Play clip (${item.codec ?? 'H.264 / MP4'})',
+                        variant: LumesteadIconButtonVariant.overlay,
+                        onPressed: () => _togglePlayback(item),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -652,19 +689,21 @@ class _MetaRow extends StatelessWidget {
   }
 }
 
-class _FilmstripBar extends StatelessWidget {
+class _FilmstripBar extends ConsumerWidget {
   const _FilmstripBar({
+    required this.repo,
     required this.items,
     required this.currentId,
     required this.onSelect,
   });
 
+  final RepositoryDescriptor repo;
   final List<MediaItem> items;
   final String currentId;
   final ValueChanged<String> onSelect;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = LumesteadTheme.of(context).colors;
     return Container(
       height: 68,
@@ -683,9 +722,6 @@ class _FilmstripBar extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = items[index];
           final active = item.id == currentId;
-          final asset = item.isVideo
-              ? item.bundledPosterAssetPath
-              : item.bundledAssetPath;
           return GestureDetector(
             onTap: () => onSelect(item.id),
             child: Container(
@@ -699,12 +735,27 @@ class _FilmstripBar extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: LumesteadRadius.xsAll,
-                child: asset != null
-                    ? Image(
-                        image: ResizeImage(AssetImage(asset), width: 120),
-                        fit: BoxFit.cover,
+                child: item.isVideo
+                    ? Container(
+                        color: colors.surfaceRaised,
+                        child: Icon(
+                          LumesteadIcons.film,
+                          size: LumesteadSizes.iconSm,
+                          color: colors.textSecondary,
+                        ),
                       )
-                    : const SizedBox.shrink(),
+                    : LumesteadAsyncImage(
+                        cacheKey: '${item.blobSha}_120',
+                        bytesLoader: () => ref.read(
+                          mediaBytesProvider((
+                            repo: repo,
+                            item: item,
+                            preferredSize: ThumbnailSize.grid256,
+                          )).future,
+                        ),
+                        decodeWidthPx: 120,
+                        fallbackIcon: LumesteadIcons.camera,
+                      ),
               ),
             ),
           );

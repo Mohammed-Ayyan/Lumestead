@@ -4,52 +4,37 @@ Last updated: **2026-12-04**
 
 Legend:
 - **Not started** — Not yet implemented.
-- **UI only (mock data)** — UI wired to `FakeStorageProvider`; real GitHub/backend integration pending Phase 2+.
-- **Implemented** — Built ahead of phase or tested only against fakes/mocks; never marked `Verified` until tested against real targets/services.
-- **Verified** — Tested on real target/runtime with cited evidence.
+- **UI only (mock data)** — Never used in production (`lib/` has zero mock providers).
+- **Implemented** — Real code wired end-to-end and tested hermetically (`flutter test` / `FakeGitHubTransport`), pending live GitHub App/token verification (`LUMESTEAD_LIVE=1`).
+- **Verified** — Tested directly against real target runtime or live GitHub / OAuth broker with cited evidence.
 
 ## 1. Feature × Platform Matrix
 
-| Feature | Windows | Android | iOS | Hosted Web (Read-Only) | Evidence |
-| --- | --- | --- | --- | --- | --- |
-| Design System & Token Compliance | Implemented | Implemented | Implemented | **Verified** | `flutter analyze --fatal-infos` (0 issues), `token_compliance_test.dart`, `lucide_icons_flutter ^4.0.5`, `flutter run -d chrome` |
-| Component Catalogue (7 states) | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/catalogue_1280x800.png`, `lumestead_app_test.dart` |
-| Onboarding & First-Run Guide | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | 4-step mock walkthrough (`onboarding_1280x800_dark.png`, `after_onboarding_1280x800_dark.png`, `lumestead_app_test.dart`) |
-| Adaptive Shell & Quiet Switcher | Implemented | Implemented | Implemented | **Verified** | `after_mobile_390x844_dark.png`, `after_tablet_768x1024_dark.png`, `after_desktop_1280x800_dark.png`, 6 viewport tests |
-| Library Grid / Editorial / Timeline | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `FakeStorageProvider` + year jump keys + Chrome `--profile` 20k scroll (`p95=7.90–10.10ms`) |
-| Media Viewer (Zoom / Pan / Scrub / EXIF) | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/viewer/viewer_screen.dart` + inline scrub bar & tap-hide chrome test |
-| Albums & Smart Albums | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/albums/albums_screen.dart` |
-| Local Search & Filters | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/app/providers.dart` |
-| Public Repo Blocking EXIF Gate | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | Tested against `FakeStorageProvider` in `security_gate_and_viewer_test.dart` |
-| GitHub Auth Coordinator & Redactor | Implemented | Implemented | Implemented | Implemented | Phase 2/5 code tested against `InMemorySecureStorageAdapter` fake |
-| GitHub Repo Sync & Conflict Merge | Implemented | Implemented | Implemented | Implemented | Phase 2/3 code tested against `FakeGitHubTransport` |
-| Upload Validation & SHA-1 Dedup | Implemented | Implemented | Implemented | N/A (Read-only) | Phase 3 code unit-tested offline |
-| Video Playback (`media_kit`) | Not started | Not started | Not started | Not started | `researched, unverified` (`PLATFORM_MATRIX.md`) |
-| Hosted Read-Only Proxy (`services/web_auth`) | N/A | N/A | N/A | Implemented | Phase 5 code tested against mock `fetchImpl` (`node --test`: 4/4) |
+| Feature | Status (Win / And / iOS / Web) | Hermetic Evidence | Live Evidence |
+| --- | --- | --- | --- |
+| Design System & Token Compliance | **Verified** (Web) / **Implemented** (Win, And, iOS) | `token_compliance_test.dart`, `flutter analyze --fatal-infos` | Chrome WASM & `--profile` build (`2026-12-04`) |
+| No-Mock-Data Production Guarantee | **Verified** | `no_mock_data_test.dart` (scans `lib/` + `pubspec.yaml`), zero `FakeStorageProvider` / `assets/demo` in product | Checked compiled `build/web` bundle for zero demo/secret strings |
+| GitHub Native Device Flow & Secure Storage | **Implemented** | `token_coordinator_test.dart`, `lumestead_app_test.dart` (Device Code UI), `github_storage_provider_test.dart` (`401` redaction) | Pending human: register GitHub App, tick Enable Device Flow, run `LUMESTEAD_LIVE=1` |
+| Hosted Web PKCE + Read-Only Proxy (`services/web_auth`) | **Implemented** | `node --test services/web_auth/test/security.test.mjs` (4/4 pass) | Pending human: register GitHub App & live callback roundtrip |
+| Installation Repo Discovery & Public EXIF Gate | **Implemented** | `github_storage_provider_test.dart` (`/user/installations`), `security_gate_and_viewer_test.dart` | Pending human: install app + run `github_live_integration_test.dart` |
+| Git Tree Scan, Subtrees, ETag `304` & Drift Index | **Implemented** | `github_storage_provider_test.dart` (`NativeDatabase.memory()` offline fallback & `304`), `spikes/tree_scan_5k_spike.dart` | Pending human: seed repos via `tools/seed_repos.mjs` & compare `git ls-tree` |
+| Media Thumbnail Cache, Local Resize & JPEG EXIF Decode | **Implemented** | `PureDartMediaDecoder` (`compute` isolate) + `LocalThumbCache` (`lumestead_cards.dart`, `viewer_screen.dart`) | Pending human: fetch real private/public JPEG/HEIC/MP4 in live test |
+| Adaptive Shell, Onboarding, Albums, Search & Viewer | **Implemented** | `lumestead_app_test.dart` (6 viewports, 200% text scale, semantics guidelines) | Chrome live web preview tested Phase 1; Phase 2 awaiting live repo |
+| Phase 3 Writes (Upload, Album Commit, Rename, Delete) | **Not started** (Deferred to Phase 3) | Write UI controls disabled/hidden in Phase 2 Read-Only mode | — |
 
-## 2. Build, Benchmark & Audit Measurements (2026-12-04)
+## 2. Host Toolchain & Platform Constraints (`2026-12-04`)
 
-- **`flutter --version`:** `Flutter 3.50.1` / `Dart 3.14.0`
-- **`dart format --output=none --set-exit-if-changed lib test spikes`:** Clean (55 files)
-- **`flutter analyze --fatal-infos`:** Clean (`No issues found!`)
-- **`flutter test`:** `35/35` passing (including `token_compliance_test.dart`, 7 golden views, accessibility guidelines, onboarding flow, inline video scrub preview)
-- **`node --test services/web_auth/test/security.test.mjs`:** `4/4` passing
-- **`flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true`:** Built `build\web`
-- **`flutter run -d chrome --profile --dart-define=LUMESTEAD_BENCHMARK_20K=true`:**
-  - Run 1 (`486` frames): `p50=5.30ms`, `p95=7.90ms`, `p99=14.90ms`, `max=249.40ms`
-  - Run 2 (`458` frames): `p50=6.00ms`, `p95=10.10ms`, `p99=11.90ms`, `max=184.20ms`
-- **`spikes/tree_scan_5k_spike.dart`:** `5,000` entries hashed in `33 ms`, indexed in `5 ms`, `500`-item dedup in `1 ms`
-- **`tools/verify_licenses.py`:** `44/44` demo assets verified (`HTTP 200` + live Wikimedia Commons `CC0` / `Public domain`)
-- **Windows / Android / iOS native builds:** Windows C++ workload missing on host; Android APK not yet built; iOS unsigned CI only (`macos-latest`).
+- **Windows native desktop:** Blocked on host until Windows **Developer Mode** (`start ms-settings:developers`) and Visual Studio `"Desktop development with C++"` workload are enabled.
+- **Android / iOS native:** Verify connected devices/emulators via `flutter devices`; iOS signed builds run on macOS (`macos-latest`).
+- **Secret Hygiene:** `python tools/secret_scan.py --history` clean across working tree and full commit history.
 
 ## 3. Human-Required Actions Checklist (Rule A8)
 
 | Item | Status | Needed For |
 | --- | --- | --- |
-| Register GitHub App(s) & provide `CLIENT_ID` / `CLIENT_SECRET` | Pending human | Phase 2 live auth & Phase 5 hosted preview |
-| Choose open-source licence (recommended: `Apache-2.0` app / `AGPL-3.0` web proxy) | Pending human | Phase 5 release & `LICENSE` file |
-| Formal trademark & domain clearance check (`Lumestead` provisional) | Pending human | Pre-launch branding lock |
-| Provide 1 public + 1 private test GitHub repository & scoped test token | Pending human | Phase 2 live integration verification |
-| Android release keystore (`*.jks` + `key.properties`) | Pending human | Phase 4/5 signed AAB |
-| Apple Developer account + macOS signing certificates | Pending human | iOS device verification & App Store release |
-| Hosting account for `services/web_auth` + web build | Pending human | Phase 5 deployment |
+| Run `node tools/setup_github_app.mjs` & click `Create GitHub App` | Pending human | Generates `.env.local`, `env/web_auth.local.env`, `env/flutter.local.json` |
+| Tick `Enable Device Flow` + `Expire user authorization tokens` in GitHub App settings | Pending human | Live native sign-in & rotating refresh tokens |
+| Install GitHub App on `lumestead-test-private`, `lumestead-test-public`, `lumestead-test-large` | Pending human | Live repository discovery |
+| Provide `LUMESTEAD_TEST_GITHUB_TOKEN` (or `gh auth login`) & run `node tools/seed_repos.mjs` | Pending human | Seed media, unicode filenames, HEIC, video & 5,000-image repo |
+| Run `tools/bootstrap.ps1 live-test` (`LUMESTEAD_LIVE=1`) | Pending human | Upgrade matrix cells to `Verified` |
+| Choose open-source licence (`Apache-2.0` / `AGPL-3.0`), App Store/Keystore signing, Hosting | Pending human | Phase 4/5 release |

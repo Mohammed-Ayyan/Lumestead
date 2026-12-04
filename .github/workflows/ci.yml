@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan across working tree and history
+        run: python tools/secret_scan.py --history
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"
@@ -75,6 +79,10 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan across working tree and history
+        run: python tools/secret_scan.py --history
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"

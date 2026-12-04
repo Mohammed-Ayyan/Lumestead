@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
+import '../../data/providers/github/github_auth_service.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
@@ -28,7 +31,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final layoutMode = ref.watch(galleryLayoutModeProvider);
     final activeRepo = ref.watch(activeRepositoryProvider);
     final capabilities = ref.watch(storageProvider).capabilities;
-    final simState = ref.watch(simulatedLibraryStateProvider);
+    final authState = ref.watch(authControllerProvider);
     final stripLocationExif = ref.watch(stripLocationExifProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
@@ -45,6 +48,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 '${AppConfig.appName} · ${AppConfig.tagline}',
                 style: theme.typography.caption,
+              ),
+              const SizedBox(height: LumesteadSpacing.lg),
+              _SettingsSection(
+                title: 'GitHub Account & Connection',
+                children: [
+                  _SettingsTile(
+                    title: 'Signed-in Account',
+                    subtitle: authState.isAuthenticated
+                        ? '@${authState.accountLogin ?? 'connected'}${authState.accountName != null ? ' (${authState.accountName})' : ''}'
+                        : authState.status == AuthStatus.reauthRequired
+                        ? 'Session expired or revoked — reconnect required'
+                        : 'Not signed in',
+                    trailing: authState.isAuthenticated
+                        ? LumesteadButton(
+                            label: 'Disconnect',
+                            variant: LumesteadButtonVariant.danger,
+                            onPressed: () async {
+                              await ref
+                                  .read(authControllerProvider.notifier)
+                                  .disconnect();
+                              if (context.mounted) context.go('/onboarding');
+                            },
+                          )
+                        : LumesteadButton(
+                            label: 'Connect GitHub',
+                            leadingIcon: LumesteadIcons.repo,
+                            onPressed: () => context.go('/onboarding'),
+                          ),
+                  ),
+                  _SettingsTile(
+                    title: 'Revoke GitHub App Authorization',
+                    subtitle: 'Disconnecting removes local credentials. To revoke OAuth access on GitHub itself, open Authorized GitHub Apps.',
+                    trailing: LumesteadButton(
+                      label: 'GitHub Connections',
+                      variant: LumesteadButtonVariant.secondary,
+                      leadingIcon: LumesteadIcons.publicGlobe,
+                      onPressed: () => launchUrl(
+                        Uri.parse(GitHubAuthService.connectionsRevokeUrl),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
               _SettingsSection(
@@ -148,54 +194,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
-              _SettingsSection(
-                title: 'Design System & State QA',
-                children: [
-                  _SettingsTile(
-                    title: 'Component Catalogue',
-                    subtitle: 'Inspect every token, WCAG contrast badge, and 7-state component.',
-                    trailing: LumesteadButton(
-                      label: 'Open catalogue',
-                      leadingIcon: LumesteadIcons.palette,
-                      onPressed: () => context.go('/catalogue'),
+              if (kDebugMode) ...[
+                const SizedBox(height: LumesteadSpacing.lg),
+                _SettingsSection(
+                  title: 'Design System Showcase (Debug Build)',
+                  children: [
+                    _SettingsTile(
+                      title: 'Component Catalogue & State Simulators',
+                      subtitle: 'Inspect tokens, WCAG contrast badges, and simulated loading/error/rate-limit states.',
+                      trailing: LumesteadButton(
+                        label: 'Open catalogue',
+                        leadingIcon: LumesteadIcons.palette,
+                        onPressed: () => context.go('/catalogue'),
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: LumesteadSpacing.xs),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Simulate Library State (Phase 1 QA)',
-                          style: theme.typography.labelMedium,
-                        ),
-                        const SizedBox(height: LumesteadSpacing.xs),
-                        Wrap(
-                          spacing: LumesteadSpacing.xs,
-                          runSpacing: LumesteadSpacing.xs,
-                          children: [
-                            for (final s in SimulatedLibraryState.values)
-                              LumesteadButton(
-                                label: s.name,
-                                variant: simState == s
-                                    ? LumesteadButtonVariant.primary
-                                    : LumesteadButtonVariant.secondary,
-                                onPressed: () {
-                                  ref
-                                      .read(
-                                        simulatedLibraryStateProvider.notifier,
-                                      )
-                                      .setStateValue(s);
-                                  context.go('/');
-                                },
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               const SizedBox(height: LumesteadSpacing.lg),
               Container(
                 padding: const EdgeInsets.all(LumesteadSpacing.md),

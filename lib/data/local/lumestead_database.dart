@@ -1,0 +1,270 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../../domain/models/album.dart';
+import '../../domain/models/media_item.dart';
+import '../providers/storage_provider.dart';
+import 'connection.dart';
+
+/// Drift-backed local metadata index & ETag/preference store (Rule A3).
+///
+/// Strictly stores lightweight index rows and preferences—never media blobs.
+class LumesteadLocalDatabase extends GeneratedDatabase {
+  LumesteadLocalDatabase([QueryExecutor? executor])
+    : super(executor ?? connectLumesteadDatabase());
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS cached_repos (
+          id TEXT PRIMARY KEY,
+          owner TEXT NOT NULL,
+          name TEXT NOT NULL,
+          default_branch TEXT NOT NULL,
+          is_private INTEGER NOT NULL,
+          approx_size_bytes INTEGER NOT NULL,
+          has_lumestead_meta INTEGER NOT NULL DEFAULT 0
+        );
+      ''');
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS etag_cache (
+          cache_key TEXT PRIMARY KEY,
+          etag TEXT NOT NULL,
+          branch_head TEXT NOT NULL,
+          synced_at TEXT NOT NULL
+        );
+      ''');
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS cached_media (
+          cache_key TEXT NOT NULL,
+          id TEXT NOT NULL,
+          json_payload TEXT NOT NULL,
+          PRIMARY KEY (cache_key, id)
+        );
+      ''');
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS cached_albums (
+          cache_key TEXT NOT NULL,
+          id TEXT NOT NULL,
+          json_payload TEXT NOT NULL,
+          PRIMARY KEY (cache_key, id)
+        );
+      ''');
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS app_prefs (
+          pref_key TEXT PRIMARY KEY,
+          pref_value TEXT NOT NULL
+        );
+      ''');
+    },
+  );
+
+  Future<void> saveRepositories(List<RepositoryDescriptor> repos) async {
+    await transaction(() async {
+      await customStatement('DELETE FROM cached_repos');
+      for (final r in repos) {
+        await customStatement(
+          'INSERT OR REPLACE INTO cached_repos (id, owner, name, default_branch, is_private, approx_size_bytes, has_lumestead_meta) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [
+            r.id,
+            r.owner,
+            r.name,
+            r.defaultBranch,
+            r.isPublic ? 0 : 1,
+            r.approxSizeBytes,
+            r.hasLumesteadMetadata ? 1 : 0,
+          ],
+        );
+      }
+    });
+  }
+
+  Future<List<RepositoryDescriptor>> loadRepositories() async {
+    final rows = await customSelect(
+      'SELECT id, owner, name, default_branch, is_private, approx_size_bytes, has_lumestead_meta FROM cached_repos',
+    ).get();
+    return rows
+        .map(
+          (r) => RepositoryDescriptor(
+            id: r.read<String>('id'),
+            owner: r.read<String>('owner'),
+            name: r.read<String>('name'),
+            defaultBranch: r.read<String>('default_branch'),
+            visibility: r.read<int>('is_private') == 0
+                ? RepositoryVisibility.publicRepo
+                : RepositoryVisibility.privateRepo,
+            approxSizeBytes: r.read<int>('approx_size_bytes'),
+            hasLumesteadMetadata: r.read<int>('has_lumestead_meta') == 1,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<String?> getEtag(String cacheKey) async {
+    final rows = await customSelect(
+      'SELECT etag FROM etag_cache WHERE cache_key = ?',
+      variables: [Variable.withString(cacheKey)],
+    ).get();
+    if (rows.isEmpty) return null;
+    return rows.first.read<String>('etag');
+  }
+
+  Future<void> saveLibrarySnapshot({
+    required String cacheKey,
+    required String? etag,
+    required LibrarySnapshot snapshot,
+  }) async {
+    await transaction(() async {
+      if (etag != null && etag.isNotEmpty) {
+        await customStatement(
+          'INSERT OR REPLACE INTO etag_cache (cache_key, etag, branch_head, synced_at) VALUES (?, ?, ?, ?)',
+          [
+            cacheKey,
+            etag,
+            snapshot.branch.headCommitSha,
+            snapshot.syncedAt.toUtc().toIso8601String(),
+          ],
+        );
+      }
+      await customStatement('DELETE FROM cached_media WHERE cache_key = ?', [
+        cacheKey,
+      ]);
+      for (final m in snapshot.items) {
+        await customStatement(
+          'INSERT OR REPLACE INTO cached_media (cache_key, id, json_payload) VALUES (?, ?, ?)',
+          [cacheKey, m.id, jsonEncode(m.toJson())],
+        );
+      }
+      await customStatement('DELETE FROM cached_albums WHERE cache_key = ?', [
+        cacheKey,
+      ]);
+      for (final a in snapshot.albums) {
+        await customStatement(
+          'INSERT OR REPLACE INTO cached_albums (cache_key, id, json_payload) VALUES (?, ?, ?)',
+          [
+            cacheKey,
+            a.id,
+            jsonEncode({
+              'id': a.id,
+              'name': a.name,
+              'kind': a.kind.name,
+              'description': a.description,
+              'coverMediaId': a.coverMediaId,
+              'folderPrefix': a.folderPrefix,
+              'memberBlobShas': a.memberBlobShas,
+              'createdAt': a.createdAt.toUtc().toIso8601String(),
+              'updatedAt': a.updatedAt.toUtc().toIso8601String(),
+            }),
+          ],
+        );
+      }
+    });
+  }
+
+  Future<void> updateMediaItemMetadata(String cacheKey, MediaItem item) async {
+    await customStatement(
+      'INSERT OR REPLACE INTO cached_media (cache_key, id, json_payload) VALUES (?, ?, ?)',
+      [cacheKey, item.id, jsonEncode(item.toJson())],
+    );
+  }
+
+  Future<LibrarySnapshot?> loadLibrarySnapshot({
+    required String cacheKey,
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+  }) async {
+    final etagRows = await customSelect(
+      'SELECT synced_at FROM etag_cache WHERE cache_key = ?',
+      variables: [Variable.withString(cacheKey)],
+    ).get();
+    final mediaRows = await customSelect(
+      'SELECT json_payload FROM cached_media WHERE cache_key = ?',
+      variables: [Variable.withString(cacheKey)],
+    ).get();
+    if (mediaRows.isEmpty && etagRows.isEmpty) return null;
+
+    final items = mediaRows
+        .map(
+          (r) => MediaItem.fromJson(
+            jsonDecode(r.read<String>('json_payload')) as Map<String, dynamic>,
+          ),
+        )
+        .toList(growable: false);
+
+    final albumRows = await customSelect(
+      'SELECT json_payload FROM cached_albums WHERE cache_key = ?',
+      variables: [Variable.withString(cacheKey)],
+    ).get();
+    final albums = albumRows
+        .map((r) {
+          final m = jsonDecode(
+            r.read<String>('json_payload'),
+          ) as Map<String, dynamic>;
+          final kindStr = m['kind'] as String? ?? 'curated';
+          final kind = AlbumKind.values.firstWhere(
+            (k) => k.name == kindStr,
+            orElse: () => AlbumKind.curated,
+          );
+          return Album(
+            id: m['id'] as String,
+            name: m['name'] as String,
+            kind: kind,
+            description: m['description'] as String? ?? '',
+            coverMediaId: m['coverMediaId'] as String?,
+            folderPrefix: m['folderPrefix'] as String?,
+            memberBlobShas:
+                ((m['memberBlobShas'] as List<dynamic>?) ?? const [])
+                    .cast<String>(),
+            createdAt: DateTime.parse(m['createdAt'] as String).toUtc(),
+            updatedAt: DateTime.parse(m['updatedAt'] as String).toUtc(),
+          );
+        })
+        .toList(growable: false);
+
+    final syncedAt = etagRows.isNotEmpty
+        ? DateTime.parse(etagRows.first.read<String>('synced_at')).toUtc()
+        : DateTime.now().toUtc();
+
+    return LibrarySnapshot(
+      repository: repo,
+      branch: branch,
+      items: items,
+      albums: albums,
+      syncedAt: syncedAt,
+      hasLumesteadFolder: repo.hasLumesteadMetadata,
+    );
+  }
+
+  Future<void> setPref(String key, String value) async {
+    await customStatement(
+      'INSERT OR REPLACE INTO app_prefs (pref_key, pref_value) VALUES (?, ?)',
+      [key, value],
+    );
+  }
+
+  Future<String?> getPref(String key) async {
+    final rows = await customSelect(
+      'SELECT pref_value FROM app_prefs WHERE pref_key = ?',
+      variables: [Variable.withString(key)],
+    ).get();
+    if (rows.isEmpty) return null;
+    return rows.first.read<String>('pref_value');
+  }
+
+  Future<void> clearAllCache() async {
+    await transaction(() async {
+      await customStatement('DELETE FROM cached_repos');
+      await customStatement('DELETE FROM etag_cache');
+      await customStatement('DELETE FROM cached_media');
+      await customStatement('DELETE FROM cached_albums');
+    });
+  }
+}

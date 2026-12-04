@@ -23,24 +23,22 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | --- | --- | --- | --- | --- | --- |
 | `flutter_riverpod` | `^3.4.2` | State management & DI (`ADR-001`) | Win, And, iOS, Web | MIT | `pub.dev/packages/flutter_riverpod` (2026-12-04) |
 | `go_router` | `^18.1.5` | Declarative routing, `StatefulShellRoute`, auth guards | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/go_router` (2026-12-04) |
-| `drift` | `^2.35.3` | Type-safe SQLite metadata & queue index | Win, And, iOS, Web | MIT | `pub.dev/packages/drift` (2026-12-04) |
-| `drift_flutter` | `^0.3.0` | Cross-platform Drift initializer (`driftDatabase` + WASM) | Win, And, iOS, Web | MIT | `pub.dev/packages/drift_flutter` (2026-12-04) |
-| `sqlite3` / `sqlite3_flutter_libs` | `^3.9.1` | Native & Web WASM SQLite bindings (`sqlite3.wasm`) | Win, And, iOS, Web | MIT | `pub.dev/packages/sqlite3` (2026-12-04) |
-| `flutter_secure_storage` | `^11.1.1` | OS secure token storage (Win CredMgr, Keystore `minSdk 24`, Keychain) | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/flutter_secure_storage` (2026-12-04) |
-| `dio` | `^5.8.0` | HTTP client with cancellation, ETag, rate-limit interceptors | Win, And, iOS, Web | MIT | `pub.dev/packages/dio` (2026-12-04) |
+| `drift` | `2.35.4` | Type-safe SQLite metadata & ETag/offline cache | Win, And, iOS, Web | MIT | `pub.dev/packages/drift` (2026-12-04) |
+| `drift_flutter` | `0.3.1` | Cross-platform Drift initializer (`driftDatabase` + WASM) | Win, And, iOS, Web | MIT | `pub.dev/packages/drift_flutter` (2026-12-04) |
+| `sqlite3` | `3.9.2` | Native & Web WASM SQLite bindings (`web/sqlite3.wasm`) | Win, And, iOS, Web | MIT | `pub.dev/packages/sqlite3` (2026-12-04) |
+| `flutter_secure_storage` | `11.2.0` | OS secure token storage (Win CredMgr, Keystore `minSdk 24`, Keychain) | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/flutter_secure_storage` (2026-12-04) |
+| `dio` | `5.11.1` | HTTP client with cancellation, ETag, rate-limit interceptors | Win, And, iOS, Web | MIT | `pub.dev/packages/dio` (2026-12-04) |
 | `crypto` | `^3.0.8` | Git blob SHA-1 (`blob <len>\0...`) & SHA-256 hashing | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/crypto` (2026-12-04) |
-| `exif` | `^3.x` | Pure-Dart EXIF extraction (JPEG, TIFF, HEIC, PNG, WebP) | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/exif` (2026-12-04) |
-| `image` | `^4.13.0` | Isolate-offloaded decode, resize, WebP/JPEG derivative encoding | All (Pure Dart) | MIT | `pub.dev/packages/image` (2026-12-04) |
-| `media_kit` + `media_kit_video` + `media_kit_libs_video` | `^1.2.6` / `^1.3.1` | Cross-platform video playback (`ADR-005`) | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit` (2026-12-04) |
-| `fc_native_video_thumbnail` | latest | Fast native video poster frame extraction (fallback on Web) | Win, And, iOS | MIT | `pub.dev/packages/fc_native_video_thumbnail` (2026-12-04) |
-| `heic_to_png_jpg` / `heic_native` | latest | Multi-platform HEIC/HEIF conversion/decoding adapter | Win, And, iOS, Web | MIT | `pub.dev/packages/heic_to_png_jpg` (2026-12-04) |
-| `file_picker` | `^13.4.1` | Multi-file & directory selection | Win, And, iOS, Web | MIT | `pub.dev/packages/file_picker` (2026-12-04) |
-| `desktop_drop` | `^0.9.1` | Desktop drag-and-drop file/folder uploads | Win, macOS, Linux, Web | MIT | `pub.dev/packages/desktop_drop` (2026-12-04) |
-| `path_provider` | `^2.1.5` | OS cache & app support paths (behind platform adapter) | Win, And, iOS | BSD-3-Clause | `pub.dev/packages/path_provider` (2026-12-04) |
+| `exif` | `3.3.0` | Pure-Dart EXIF extraction (JPEG, TIFF, HEIC, PNG, WebP) | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/exif` (2026-12-04) |
+| `image` | `4.13.1` | Isolate-offloaded decode, resize, WebP/JPEG derivative encoding | All (Pure Dart) | MIT | `pub.dev/packages/image` (2026-12-04) |
+| `url_launcher` | `6.3.3` | External browser launch (`github.com/login/device`, app installations, hosted login) | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/url_launcher` (2026-12-04) |
+| `path` | `1.9.1` | Cross-platform path joins for local thumbnail cache | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/path` (2026-12-04) |
+| `path_provider` | `2.1.6` | OS cache & app support paths (behind platform adapter) | Win, And, iOS | BSD-3-Clause | `pub.dev/packages/path_provider` (2026-12-04) |
 | `intl` | `^0.20.2` | Date/timeline formatting and number localization | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/intl` (2026-12-04) |
 
 ## 3. GitHub API Limits & Policies Verified (`docs.github.com`, 2026-12-04)
 
+- **GitHub App Manifest & Device Flow:** Manifest flow (`POST /settings/apps/new` + `/app-manifests/{code}/conversions`) supports `default_permissions` & `request_oauth_on_install`, while `Enable Device Flow` must be toggled manually in App settings (`https://github.com/settings/apps/<slug>`). Device Flow refresh (`grant_type=refresh_token`) omits `client_secret` (public client).
 - **User-to-server token expiry:** Access token (`ghu_`) expires after **8 hours** (`28,800 s`); refresh token (`ghr_`) expires after **6 months** (`15,897,600 s`) unused and rotates on every refresh.
 - **Single file limits:** Hard block at **100 MiB** for regular Git pushes; Git push warning at **50 MiB**; Contents API JSON returns Base64 `content` only for files **`<= 1 MiB`** (use `Accept: application/vnd.github.v3.raw` or Git Blobs API `/git/blobs/{sha}` for `1–100 MiB`).
 - **Repository size guidance:** Recommend keeping `.git` ideally **`< 1 GB`**, strongly **`< 5 GB`** (hard push limit `2 GB/push`, on-disk guidance `< 10 GB`).

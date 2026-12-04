@@ -62,6 +62,21 @@ class BranchDescriptor {
 }
 
 @immutable
+class RateLimitStatus {
+  const RateLimitStatus({
+    required this.limit,
+    required this.remaining,
+    this.resetAt,
+    required this.updatedAt,
+  });
+
+  final int limit;
+  final int remaining;
+  final DateTime? resetAt;
+  final DateTime updatedAt;
+}
+
+@immutable
 class LibrarySnapshot {
   const LibrarySnapshot({
     required this.repository,
@@ -70,6 +85,7 @@ class LibrarySnapshot {
     required this.albums,
     required this.syncedAt,
     this.hasLumesteadFolder = true,
+    this.isFromOfflineCache = false,
   });
 
   final RepositoryDescriptor repository;
@@ -78,6 +94,7 @@ class LibrarySnapshot {
   final List<Album> albums;
   final DateTime syncedAt;
   final bool hasLumesteadFolder;
+  final bool isFromOfflineCache;
 }
 
 enum ThumbnailSize {

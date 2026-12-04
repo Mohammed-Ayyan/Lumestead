@@ -7,6 +7,15 @@ const ALLOWED_UPSTREAM_HOSTS = new Set([
   'objects.githubusercontent.com',
 ]);
 
+const ALLOWED_GITHUB_READ_PATHS = [
+  /^\/user$/,
+  /^\/user\/installations$/,
+  /^\/user\/installations\/\d+\/repositories$/,
+  /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/branches$/,
+  /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/git\/trees\/[A-Za-z0-9_.-]+$/,
+  /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/git\/blobs\/[a-fA-F0-9]{40}$/,
+];
+
 const TOKEN_REDACT_RE = /\b(gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g;
 
 export function redactTokens(text) {
@@ -23,6 +32,10 @@ export function isAllowedUpstreamUrl(rawUrl) {
   if (parsed.protocol !== 'https:') return false;
   if (!ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname.toLowerCase())) return false;
   return true;
+}
+
+export function isAllowedGitHubReadPath(apiPath) {
+  return ALLOWED_GITHUB_READ_PATHS.some((re) => re.test(apiPath));
 }
 
 export function isAllowedRedirectTarget(targetUrl, allowedOrigin) {
@@ -44,6 +57,10 @@ export function buildSecurityHeaders(allowedOrigin) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, If-None-Match',
+    'Access-Control-Expose-Headers':
+      'ETag, X-RateLimit-Remaining, X-RateLimit-Limit, X-RateLimit-Reset, Retry-After',
   };
 }
 
@@ -89,7 +106,8 @@ function parseCookies(req) {
 
 /**
  * Creates the Lumestead read-only auth + stateless proxy server.
- * By design (Rule B1), NO write endpoints (POST/PUT/PATCH/DELETE to GitHub) exist.
+ * By design (Rule B1), NO write endpoints (POST/PUT/PATCH/DELETE to GitHub) exist,
+ * and tokens stay strictly server-side inside HTTP-only signed cookies.
  */
 export function createPreviewServer({
   clientId = process.env.GITHUB_CLIENT_ID || '',
@@ -98,6 +116,7 @@ export function createPreviewServer({
   allowedOrigin = process.env.ALLOWED_WEB_ORIGIN || 'http://localhost:8080',
   maxItems = Number(process.env.PREVIEW_MAX_ITEMS || 250),
   maxThumbBytes = Number(process.env.PREVIEW_MAX_THUMB_BYTES || 5 * 1024 * 1024),
+  rateLimitMaxPerMinute = Number(process.env.PREVIEW_RATE_LIMIT_PER_MIN || 120),
   fetchImpl = globalThis.fetch,
 } = {}) {
   const pendingStates = new Map();
@@ -112,7 +131,7 @@ export function createPreviewServer({
     }
     entry.count += 1;
     ipBuckets.set(ip, entry);
-    return entry.count <= 120;
+    return entry.count <= rateLimitMaxPerMinute;
   }
 
   return http.createServer(async (req, res) => {
@@ -121,19 +140,34 @@ export function createPreviewServer({
       res.setHeader(k, v);
     }
 
+    const method = (req.method || 'GET').toUpperCase();
+    if (method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
     const ip = req.socket.remoteAddress || 'unknown';
     if (!checkRateLimit(ip)) {
-      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '60' });
       res.end(JSON.stringify({ error: 'rate_limit_exceeded' }));
       return;
     }
 
     const url = new URL(req.url || '/', 'http://localhost');
-    const method = (req.method || 'GET').toUpperCase();
 
     if (method === 'GET' && url.pathname === '/healthz') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true, mode: 'read_only_preview', maxItems }));
+      return;
+    }
+
+    if (method === 'GET' && url.pathname === '/auth/session') {
+      const cookies = parseCookies(req);
+      const session = openSessionCookie(cookies.lumestead_session, sessionSecret);
+      const authenticated = Boolean(session && session.exp > Date.now() && session.accessToken);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ authenticated, mode: 'read_only_preview' }));
       return;
     }
 
@@ -149,7 +183,8 @@ export function createPreviewServer({
         .createHash('sha256')
         .update(verifier)
         .digest('base64url');
-      pendingStates.set(state, { verifier, expiresAt: Date.now() + 600_000 });
+      const nextUrl = url.searchParams.get('next') || allowedOrigin;
+      pendingStates.set(state, { verifier, nextUrl, expiresAt: Date.now() + 600_000 });
       const authUrl = new URL('https://github.com/login/oauth/authorize');
       authUrl.searchParams.set('client_id', clientId);
       authUrl.searchParams.set('state', state);
@@ -166,7 +201,7 @@ export function createPreviewServer({
       const pending = pendingStates.get(state);
       pendingStates.delete(state);
       if (!pending || pending.expiresAt < Date.now() || !code) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ error: 'invalid_oauth_state' }));
         return;
       }
@@ -186,7 +221,7 @@ export function createPreviewServer({
       });
       const tokenJson = await tokenResp.json();
       if (!tokenJson.access_token) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ error: 'token_exchange_failed' }));
         return;
       }
@@ -194,11 +229,11 @@ export function createPreviewServer({
       const sealed = sealSessionCookie(
         {
           accessToken: tokenJson.access_token,
-          exp: Date.now() + 8 * 3600 * 1000,
+          exp: Date.now() + Number(tokenJson.expires_in || 28800) * 1000,
         },
         sessionSecret,
       );
-      const returnTo = url.searchParams.get('next') || allowedOrigin;
+      const returnTo = url.searchParams.get('next') || pending.nextUrl || allowedOrigin;
       const safeRedirect = isAllowedRedirectTarget(returnTo, allowedOrigin)
         ? returnTo
         : allowedOrigin;
@@ -220,9 +255,55 @@ export function createPreviewServer({
       }
       res.writeHead(200, {
         'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
         'Set-Cookie': 'lumestead_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
       });
       res.end(JSON.stringify({ disconnected: true }));
+      return;
+    }
+
+    // Strict allow-listed read-only GitHub REST proxy: /api/github/*
+    if (method === 'GET' && url.pathname.startsWith('/api/github/')) {
+      const cookies = parseCookies(req);
+      const session = openSessionCookie(cookies.lumestead_session, sessionSecret);
+      if (!session || session.exp < Date.now() || !session.accessToken) {
+        res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+      const apiPath = url.pathname.slice('/api/github'.length);
+      if (!isAllowedGitHubReadPath(apiPath)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forbidden_github_endpoint' }));
+        return;
+      }
+      const targetUrl = `https://api.github.com${apiPath}${url.search}`;
+      if (!isAllowedUpstreamUrl(targetUrl)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'blocked_upstream' }));
+        return;
+      }
+
+      const upstream = await fetchImpl(targetUrl, {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'Lumestead-ReadOnly-Preview/1.0',
+          ...(req.headers['if-none-match'] ? { 'If-None-Match': String(req.headers['if-none-match']) } : {}),
+        },
+      });
+      const outHeaders = {
+        'Content-Type': upstream.headers.get('content-type') || 'application/json',
+        'Cache-Control': 'no-store',
+      };
+      for (const h of ['etag', 'x-ratelimit-remaining', 'x-ratelimit-limit', 'x-ratelimit-reset', 'retry-after']) {
+        const val = upstream.headers.get(h);
+        if (val) outHeaders[h] = val;
+      }
+      const rawBuf = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(upstream.status, outHeaders);
+      res.end(rawBuf);
       return;
     }
 
@@ -233,8 +314,8 @@ export function createPreviewServer({
     if (method === 'GET' && mediaMatch) {
       const cookies = parseCookies(req);
       const session = openSessionCookie(cookies.lumestead_session, sessionSecret);
-      if (!session || session.exp < Date.now()) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
+      if (!session || session.exp < Date.now() || !session.accessToken) {
+        res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ error: 'unauthorized' }));
         return;
       }
@@ -275,7 +356,7 @@ export function createPreviewServer({
     }
 
     // Explicitly block any write method across the API surface
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    if (method !== 'GET' && method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'read_only_preview_no_writes' }));
       return;

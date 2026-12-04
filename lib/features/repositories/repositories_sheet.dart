@@ -1,8 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
+import '../../core/config/app_config.dart';
+import '../../data/providers/github/github_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
+import '../../design_system/components/lumestead_app_shell.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_dialog.dart';
 import '../../design_system/components/lumestead_state_view.dart';
@@ -10,8 +14,8 @@ import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 
-/// Opens the repository switcher sheet with Rule A6.4 blocking confirmation
-/// whenever a public repository is selected.
+/// Opens the repository switcher, branch selector, and folder filter sheet
+/// with Rule A6.4 blocking confirmation whenever a public repository is chosen.
 Future<void> showRepositoryPickerSheet(BuildContext context, WidgetRef ref) {
   return showLumesteadSheet(
     context: context,
@@ -30,80 +34,203 @@ class _RepositoryListBody extends ConsumerWidget {
     final colors = theme.colors;
     final reposAsync = widgetRef.watch(repositoriesProvider);
     final activeRepo = widgetRef.watch(activeRepositoryProvider);
+    final branchesAsync = widgetRef.watch(branchesProvider);
+    final selectedBranch = widgetRef.watch(selectedBranchOverrideProvider);
+    final folders = widgetRef.watch(availableFoldersProvider);
+    final selectedRoot = widgetRef.watch(mediaRootPathProvider);
+    final provider = widgetRef.watch(storageProvider);
+    final rateLimit = provider is GitHubStorageProvider
+        ? provider.rateLimitNotifier.value
+        : null;
 
     return reposAsync.when(
-      loading: () => const Padding(
-        padding: EdgeInsets.all(LumesteadSpacing.lg),
-        child: Text('Loading repositories…'),
+      loading: () => Padding(
+        padding: const EdgeInsets.all(LumesteadSpacing.lg),
+        child: Text(
+          'Loading installations…',
+          style: theme.typography.bodyMedium,
+        ),
       ),
-      error: (_, _) => const Text('Unable to load repositories.'),
+      error: (err, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Unable to load installed repositories: $err',
+            style: theme.typography.bodyMedium,
+          ),
+          const SizedBox(height: LumesteadSpacing.sm),
+          LumesteadButton(
+            label: 'Retry',
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: () => widgetRef.invalidate(repositoriesProvider),
+          ),
+        ],
+      ),
       data: (repos) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Lumestead stores photos inside your own GitHub repositories. Private repositories are strongly recommended.',
-              style: theme.typography.caption,
-            ),
-            const SizedBox(height: LumesteadSpacing.md),
-            for (final repo in repos)
-              Padding(
-                padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
-                child: GestureDetector(
-                  onTap: () => _handleRepoTap(context, widgetRef, repo),
-                  child: Container(
-                    padding: const EdgeInsets.all(LumesteadSpacing.md),
-                    decoration: BoxDecoration(
-                      color: activeRepo?.id == repo.id
-                          ? colors.accentPrimarySubtle
-                          : colors.surfaceRaised,
-                      borderRadius: LumesteadRadius.mdAll,
-                      border: Border.all(
+        final branches = branchesAsync.value ?? const <BranchDescriptor>[];
+        final activeBranchName =
+            selectedBranch ??
+            (branches.isNotEmpty
+                ? branches
+                      .firstWhere(
+                        (b) => b.isDefault,
+                        orElse: () => branches.first,
+                      )
+                      .name
+                : activeRepo?.defaultBranch ?? 'main');
+
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Lumestead reads media directly from repositories where you installed the read-only GitHub App.',
+                style: theme.typography.caption,
+              ),
+              const SizedBox(height: LumesteadSpacing.sm),
+              Wrap(
+                spacing: LumesteadSpacing.xs,
+                runSpacing: LumesteadSpacing.xs,
+                children: [
+                  LumesteadButton(
+                    label: 'Manage repo access on GitHub',
+                    leadingIcon: LumesteadIcons.repo,
+                    variant: LumesteadButtonVariant.secondary,
+                    onPressed: () {
+                      final installUrl = Uri.parse(
+                        'https://github.com/apps/${AppConfig.githubAppSlug}/installations/new',
+                      );
+                      launchUrl(
+                        installUrl,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                  LumesteadButton(
+                    label: 'Refresh',
+                    leadingIcon: LumesteadIcons.refresh,
+                    variant: LumesteadButtonVariant.ghost,
+                    onPressed: () => widgetRef.invalidate(repositoriesProvider),
+                  ),
+                ],
+              ),
+              const SizedBox(height: LumesteadSpacing.md),
+              if (repos.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: LumesteadSpacing.md,
+                  ),
+                  child: Text(
+                    'No repositories are installed yet. Click "Manage repo access on GitHub" above, grant access to your test repository, then click Refresh.',
+                    style: theme.typography.bodyMedium,
+                  ),
+                ),
+              for (final repo in repos)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
+                  child: GestureDetector(
+                    onTap: () => _handleRepoTap(context, widgetRef, repo),
+                    child: Container(
+                      padding: const EdgeInsets.all(LumesteadSpacing.md),
+                      decoration: BoxDecoration(
                         color: activeRepo?.id == repo.id
-                            ? colors.accentPrimary
-                            : colors.hairline,
+                            ? colors.accentPrimarySubtle
+                            : colors.surfaceRaised,
+                        borderRadius: LumesteadRadius.mdAll,
+                        border: Border.all(
+                          color: activeRepo?.id == repo.id
+                              ? colors.accentPrimary
+                              : colors.hairline,
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          repo.isPublic
-                              ? LumesteadIcons.publicGlobe
-                              : LumesteadIcons.lock,
-                          size: LumesteadSizes.iconMd,
-                          color: repo.isPublic
-                              ? colors.warning
-                              : colors.accentPrimary,
-                        ),
-                        const SizedBox(width: LumesteadSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                repo.fullName,
-                                style: theme.typography.titleMedium,
-                              ),
-                              Text(
-                                '${repo.isPublic ? 'PUBLIC' : 'PRIVATE'} · branch `${repo.defaultBranch}` · ${(repo.approxSizeBytes / (1024 * 1024)).round()} MB',
-                                style: theme.typography.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (activeRepo?.id == repo.id)
+                      child: Row(
+                        children: [
                           Icon(
-                            LumesteadIcons.check,
+                            repo.isPublic
+                                ? LumesteadIcons.publicGlobe
+                                : LumesteadIcons.lock,
                             size: LumesteadSizes.iconMd,
-                            color: colors.accentPrimary,
+                            color: repo.isPublic
+                                ? colors.warning
+                                : colors.accentPrimary,
                           ),
-                      ],
+                          const SizedBox(width: LumesteadSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  friendlyLibraryLabel(repo.fullName),
+                                  style: theme.typography.titleMedium,
+                                ),
+                                Text(
+                                  '${repo.fullName} · ${repo.isPublic ? 'PUBLIC' : 'PRIVATE'} · branch `${repo.defaultBranch}` · ${(repo.approxSizeBytes / (1024 * 1024)).round()} MB',
+                                  style: theme.typography.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (activeRepo?.id == repo.id)
+                            Icon(
+                              LumesteadIcons.check,
+                              size: LumesteadSizes.iconMd,
+                              color: colors.accentPrimary,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+              if (activeRepo != null && branches.isNotEmpty) ...[
+                const SizedBox(height: LumesteadSpacing.md),
+                Text('Branch', style: theme.typography.labelMedium),
+                const SizedBox(height: LumesteadSpacing.xs),
+                LumesteadDropdown<String>(
+                  label: 'Branch',
+                  value: activeBranchName,
+                  options: [
+                    for (final b in branches)
+                      LumesteadDropdownOption(
+                        value: b.name,
+                        label: b.isDefault ? '${b.name} (default)' : b.name,
+                      ),
+                  ],
+                  onChanged: (nextBranch) => widgetRef
+                      .read(selectedBranchOverrideProvider.notifier)
+                      .select(nextBranch),
+                ),
+              ],
+              if (activeRepo != null && folders.isNotEmpty) ...[
+                const SizedBox(height: LumesteadSpacing.md),
+                Text('Media Folder Scope', style: theme.typography.labelMedium),
+                const SizedBox(height: LumesteadSpacing.xs),
+                LumesteadDropdown<String>(
+                  label: 'Folder',
+                  value: selectedRoot,
+                  options: [
+                    const LumesteadDropdownOption(
+                      value: '',
+                      label: 'Entire repository',
+                    ),
+                    for (final f in folders)
+                      LumesteadDropdownOption(value: f, label: f),
+                  ],
+                  onChanged: (nextFolder) => widgetRef
+                      .read(mediaRootPathProvider.notifier)
+                      .select(nextFolder),
+                ),
+              ],
+              if (rateLimit != null) ...[
+                const SizedBox(height: LumesteadSpacing.md),
+                Text(
+                  'GitHub API quota: ${rateLimit.remaining} / ${rateLimit.limit} requests remaining',
+                  style: theme.typography.caption,
+                ),
+              ],
+            ],
+          ),
         );
       },
     );

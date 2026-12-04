@@ -3,6 +3,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
+import 'package:lumestead/data/providers/github/github_auth_service.dart';
+
+import '../support/fake_auth_controller.dart';
+import '../support/fake_storage_provider.dart';
+
+class _TestDeviceAuthController extends FakeAuthController {
+  _TestDeviceAuthController() : super(const AuthState.unauthenticated());
+
+  @override
+  Future<void> startNativeDeviceFlow() async {
+    state = AuthState(
+      status: AuthStatus.authorizing,
+      challenge: DeviceCodeChallenge(
+        deviceCode: 'dev-code-123',
+        userCode: 'LMST-9988',
+        verificationUri: Uri.parse('https://github.com/login/device'),
+        expiresInSeconds: 900,
+        intervalSeconds: 5,
+      ),
+    );
+  }
+
+  void completeMockAuthorization() {
+    state = const AuthState(
+      status: AuthStatus.authenticated,
+      accountLogin: 'test-owner',
+    );
+  }
+}
 
 void main() {
   Future<void> pumpAtViewport(
@@ -10,6 +39,7 @@ void main() {
     Size size, {
     double textScale = 1.0,
     bool onboarded = true,
+    AuthController Function()? authFactory,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -26,6 +56,18 @@ void main() {
         ),
         child: ProviderScope(
           overrides: [
+            storageProvider.overrideWithValue(FakeStorageProvider()),
+            authControllerProvider.overrideWith(
+              authFactory ??
+                  () => FakeAuthController(
+                    onboarded
+                        ? const AuthState(
+                            status: AuthStatus.authenticated,
+                            accountLogin: 'test-owner',
+                          )
+                        : const AuthState.unauthenticated(),
+                  ),
+            ),
             onboardingCompletedProvider.overrideWith(
               () => OnboardingCompletedNotifier(onboarded),
             ),
@@ -111,22 +153,36 @@ void main() {
   );
 
   testWidgets(
-    'first-run onboarding walkthrough enforces privacy gates and enters library',
+    'first-run onboarding walkthrough enforces Device Flow, privacy gates, and enters library',
     (tester) async {
-      await pumpAtViewport(tester, const Size(1280, 800), onboarded: false);
+      final authCtrl = _TestDeviceAuthController();
+      await pumpAtViewport(
+        tester,
+        const Size(1280, 800),
+        onboarded: false,
+        authFactory: () => authCtrl,
+      );
       expect(
         find.text('Your memories. Your storage. Your rules.'),
         findsOneWidget,
       );
+      expect(find.text('Skip to demo'), findsNothing);
 
-      await tester.tap(find.text('Set up workspace'));
+      await tester.tap(find.text('Connect GitHub'));
       await tester.pumpAndSettle();
       expect(find.text('Connect GitHub'), findsOneWidget);
 
-      await tester.tap(find.text('Connect mock GitHub account'));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(
+        find.byType(EditableText).first,
+        'Iv23liTestClientId123',
+      );
+      await tester.tap(find.text('Start GitHub Device Sign-In'));
       await tester.pumpAndSettle();
-      expect(find.text('Signed in as @studio-lumestead'), findsOneWidget);
+      expect(find.text('LMST-9988'), findsOneWidget);
+
+      authCtrl.completeMockAuthorization();
+      await tester.pumpAndSettle();
+      expect(find.text('Signed in as @test-owner'), findsOneWidget);
 
       await tester.tap(find.text('Choose repository'));
       await tester.pumpAndSettle();

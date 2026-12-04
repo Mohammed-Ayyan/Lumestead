@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spot-checks every entry in assets/demo/LICENSES.md against its Wikimedia Commons source page and API metadata."""
+"""Spot-checks every entry in tools/seed_assets/LICENSES.md against its Wikimedia Commons source page and API metadata."""
 
 import json
 import subprocess
@@ -8,7 +8,7 @@ import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIC_PATH = ROOT / "assets" / "demo" / "LICENSES.md"
+LIC_PATH = ROOT / "tools" / "seed_assets" / "LICENSES.md"
 
 ALLOWED = ("cc0", "cc-zero", "public domain", "pd-self", "pd-usgov", "pd-old", "pd-author")
 
