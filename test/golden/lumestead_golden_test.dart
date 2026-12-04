@@ -11,6 +11,7 @@ void main() {
     required String goldenRelativePath,
     Brightness brightness = Brightness.dark,
     String? tapNavLabel,
+    bool onboarded = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -22,7 +23,14 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: MediaQueryData(size: size),
-        child: const ProviderScope(child: LumesteadApp()),
+        child: ProviderScope(
+          overrides: [
+            onboardingCompletedProvider.overrideWith(
+              () => OnboardingCompletedNotifier(onboarded),
+            ),
+          ],
+          child: const LumesteadApp(),
+        ),
       ),
     );
     await tester.runAsync(
@@ -111,6 +119,16 @@ void main() {
         tapNavLabel: 'Design System',
         goldenRelativePath:
             '../../docs/design/screenshots/catalogue_1280x800.png',
+      );
+    });
+
+    testWidgets('1280x800 onboarding dark', (tester) async {
+      await captureViewport(
+        tester,
+        size: const Size(1280, 800),
+        onboarded: false,
+        goldenRelativePath:
+            '../../docs/design/screenshots/onboarding_1280x800_dark.png',
       );
     });
   });

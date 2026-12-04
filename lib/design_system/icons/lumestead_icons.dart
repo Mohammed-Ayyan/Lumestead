@@ -1,60 +1,66 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' as mui;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Centralised icon registry for Lumestead.
-///
-/// Isolates `package:material_ui` icon glyphs so feature screens and design
-/// system components depend solely on `LumesteadIcons` and `package:flutter/widgets.dart`.
+/// Centralised editorial icon registry for Lumestead backed by MIT-licensed
+/// `lucide_icons_flutter` (`1.5–2 px` geometric stroke icons).
 class LumesteadIcons {
   const LumesteadIcons._();
 
-  static const IconData library = mui.Icons.photo_library_outlined;
-  static const IconData libraryFilled = mui.Icons.photo_library;
-  static const IconData timeline = mui.Icons.calendar_today_outlined;
-  static const IconData albums = mui.Icons.collections_bookmark_outlined;
-  static const IconData albumsFilled = mui.Icons.collections_bookmark;
-  static const IconData favorites = mui.Icons.favorite_border_rounded;
-  static const IconData favoritesFilled = mui.Icons.favorite_rounded;
-  static const IconData search = mui.Icons.search_rounded;
-  static const IconData settings = mui.Icons.settings_outlined;
-  static const IconData settingsFilled = mui.Icons.settings;
-  static const IconData palette = mui.Icons.palette_outlined;
-  static const IconData upload = mui.Icons.cloud_upload_outlined;
-  static const IconData folder = mui.Icons.folder_outlined;
-  static const IconData smartAlbum = mui.Icons.auto_awesome_outlined;
-  static const IconData repo = mui.Icons.dns_outlined;
-  static const IconData lock = mui.Icons.lock_outline_rounded;
-  static const IconData publicGlobe = mui.Icons.public_rounded;
-  static const IconData info = mui.Icons.info_outline_rounded;
-  static const IconData close = mui.Icons.close_rounded;
-  static const IconData back = mui.Icons.arrow_back_rounded;
-  static const IconData forward = mui.Icons.arrow_forward_rounded;
-  static const IconData chevronDown = mui.Icons.keyboard_arrow_down_rounded;
-  static const IconData chevronLeft = mui.Icons.chevron_left_rounded;
-  static const IconData chevronRight = mui.Icons.chevron_right_rounded;
-  static const IconData check = mui.Icons.check_rounded;
-  static const IconData add = mui.Icons.add_rounded;
-  static const IconData delete = mui.Icons.delete_outline_rounded;
-  static const IconData edit = mui.Icons.edit_outlined;
-  static const IconData download = mui.Icons.download_outlined;
-  static const IconData share = mui.Icons.ios_share_rounded;
-  static const IconData fullscreen = mui.Icons.fullscreen_rounded;
-  static const IconData fullscreenExit = mui.Icons.fullscreen_exit_rounded;
-  static const IconData play = mui.Icons.play_arrow_rounded;
-  static const IconData pause = mui.Icons.pause_rounded;
-  static const IconData gridUniform = mui.Icons.grid_view_rounded;
-  static const IconData gridMasonry = mui.Icons.view_quilt_outlined;
-  static const IconData darkMode = mui.Icons.dark_mode_outlined;
-  static const IconData lightMode = mui.Icons.light_mode_outlined;
-  static const IconData warning = mui.Icons.warning_amber_rounded;
-  static const IconData error = mui.Icons.error_outline_rounded;
-  static const IconData offline = mui.Icons.cloud_off_rounded;
-  static const IconData refresh = mui.Icons.refresh_rounded;
-  static const IconData zoomIn = mui.Icons.zoom_in_rounded;
-  static const IconData zoomOut = mui.Icons.zoom_out_rounded;
-  static const IconData camera = mui.Icons.camera_alt_outlined;
-  static const IconData more = mui.Icons.more_horiz_rounded;
-  static const IconData selectAll = mui.Icons.select_all_rounded;
-  static const IconData shield = mui.Icons.verified_user_outlined;
-  static const IconData branch = mui.Icons.call_split_rounded;
+  static void warmUpTreeShaking() => LucideIcons.forceCompileTimeTreeShaking();
+
+  static const IconData library = LucideIcons.images;
+  static const IconData libraryFilled = LucideIcons.images;
+  static const IconData timeline = LucideIcons.calendar;
+  static const IconData albums = LucideIcons.bookImage;
+  static const IconData albumsFilled = LucideIcons.bookImage;
+  static const IconData favorites = LucideIcons.heart;
+  static const IconData favoritesFilled = LucideIcons.heart;
+  static const IconData search = LucideIcons.search;
+  static const IconData settings = LucideIcons.slidersHorizontal;
+  static const IconData settingsFilled = LucideIcons.slidersHorizontal;
+  static const IconData palette = LucideIcons.palette;
+  static const IconData upload = LucideIcons.cloudUpload;
+  static const IconData folder = LucideIcons.folder;
+  static const IconData smartAlbum = LucideIcons.wandSparkles;
+  static const IconData repo = LucideIcons.folderGit2;
+  static const IconData lock = LucideIcons.lock;
+  static const IconData publicGlobe = LucideIcons.globe;
+  static const IconData info = LucideIcons.info;
+  static const IconData close = LucideIcons.x;
+  static const IconData back = LucideIcons.arrowLeft;
+  static const IconData forward = LucideIcons.arrowRight;
+  static const IconData chevronDown = LucideIcons.chevronDown;
+  static const IconData chevronLeft = LucideIcons.chevronLeft;
+  static const IconData chevronRight = LucideIcons.chevronRight;
+  static const IconData check = LucideIcons.check;
+  static const IconData checkCircle = LucideIcons.checkCircle2;
+  static const IconData add = LucideIcons.plus;
+  static const IconData delete = LucideIcons.trash2;
+  static const IconData edit = LucideIcons.pencil;
+  static const IconData download = LucideIcons.download;
+  static const IconData share = LucideIcons.share;
+  static const IconData fullscreen = LucideIcons.maximize2;
+  static const IconData fullscreenExit = LucideIcons.minimize2;
+  static const IconData play = LucideIcons.play;
+  static const IconData pause = LucideIcons.pause;
+  static const IconData film = LucideIcons.film;
+  static const IconData volume = LucideIcons.volume2;
+  static const IconData volumeMuted = LucideIcons.volumeX;
+  static const IconData gridUniform = LucideIcons.grid2x2;
+  static const IconData gridMasonry = LucideIcons.layoutDashboard;
+  static const IconData darkMode = LucideIcons.moon;
+  static const IconData lightMode = LucideIcons.sun;
+  static const IconData warning = LucideIcons.triangleAlert;
+  static const IconData error = LucideIcons.circleAlert;
+  static const IconData offline = LucideIcons.cloudOff;
+  static const IconData refresh = LucideIcons.refreshCw;
+  static const IconData zoomIn = LucideIcons.zoomIn;
+  static const IconData zoomOut = LucideIcons.zoomOut;
+  static const IconData camera = LucideIcons.camera;
+  static const IconData more = LucideIcons.ellipsis;
+  static const IconData selectAll = LucideIcons.squareCheck;
+  static const IconData shield = LucideIcons.shieldCheck;
+  static const IconData branch = LucideIcons.gitBranch;
+  static const IconData eye = LucideIcons.eye;
+  static const IconData eyeOff = LucideIcons.eyeOff;
 }

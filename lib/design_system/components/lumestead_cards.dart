@@ -90,25 +90,27 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
           child: AnimatedContainer(
             duration: duration,
             curve: LumesteadMotion.standard,
-            padding: EdgeInsets.all(widget.isSelected ? 4 : 0),
+            padding: EdgeInsets.all(widget.isSelected ? 3 : 0),
             decoration: BoxDecoration(
               color: widget.isSelected
                   ? colors.accentPrimarySubtle
                   : colors.surface,
-              borderRadius: LumesteadRadius.smAll,
+              borderRadius: LumesteadRadius.gridTileAll,
               border: Border.all(
                 color: _focused
                     ? colors.focusRing
                     : (widget.isSelected
                           ? colors.accentPrimary
-                          : colors.hairline),
+                          : (_hovered
+                                ? colors.hairline
+                                : colors.background.withValues(alpha: 0))),
                 width: _focused || widget.isSelected
                     ? LumesteadSizes.focusRingWidth
                     : LumesteadSizes.borderHairline,
               ),
             ),
             child: ClipRRect(
-              borderRadius: LumesteadRadius.xsAll,
+              borderRadius: LumesteadRadius.gridTileAll,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -140,7 +142,7 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                         ),
                       ),
                     ),
-                  // Subtle bottom scrim only when badges or hover chrome show
+                  // Subtle edge scrim only for hover, video, or selection contrast
                   if (widget.item.isVideo ||
                       _hovered ||
                       widget.item.isFavorite ||
@@ -152,15 +154,41 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              colors.overlaySurface.withValues(alpha: 0.25),
+                              colors.overlaySurface.withValues(
+                                alpha: _hovered ? 0.36 : 0.16,
+                              ),
                               colors.background.withValues(alpha: 0),
-                              colors.overlaySurface.withValues(alpha: 0.45),
+                              colors.overlaySurface.withValues(
+                                alpha: _hovered
+                                    ? 0.56
+                                    : (widget.item.isVideo ? 0.36 : 0.14),
+                              ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  // Top-left selection indicator
+                  // Subtle center play badge on hovered video items
+                  if (widget.item.isVideo && _hovered && !widget.selectionMode)
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.overlaySurface,
+                          borderRadius: LumesteadRadius.pillAll,
+                          border: Border.all(
+                            color: colors.overlayInk.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Icon(
+                          LumesteadIcons.play,
+                          size: LumesteadSizes.iconMd,
+                          color: colors.overlayInk,
+                        ),
+                      ),
+                    ),
+                  // Top-left selection indicator (invisible 48x48 target)
                   if (widget.selectionMode || _hovered || widget.isSelected)
                     Positioned(
                       top: 0,
@@ -173,8 +201,8 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                           height: LumesteadSizes.minTouchTarget,
                           child: Center(
                             child: Container(
-                              width: 24,
-                              height: 24,
+                              width: 22,
+                              height: 22,
                               decoration: BoxDecoration(
                                 color: widget.isSelected
                                     ? colors.accentPrimary
@@ -190,7 +218,7 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                               child: widget.isSelected
                                   ? Icon(
                                       LumesteadIcons.check,
-                                      size: 14,
+                                      size: 13,
                                       color: colors.accentPrimaryInk,
                                     )
                                   : null,
@@ -199,23 +227,68 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                         ),
                       ),
                     ),
-                  // Top-right quick favourite action
+                  // Top-right quiet favourite indicator (48x48 hit box, clean glyph at rest)
                   if ((_hovered || widget.item.isFavorite) &&
                       widget.onToggleFavorite != null)
                     Positioned(
-                      top: 2,
-                      right: 2,
-                      child: LumesteadIconButton(
-                        icon: widget.item.isFavorite
-                            ? LumesteadIcons.favoritesFilled
-                            : LumesteadIcons.favorites,
-                        tooltip: widget.item.isFavorite
+                      top: 0,
+                      right: 0,
+                      child: Semantics(
+                        button: true,
+                        label: widget.item.isFavorite
                             ? 'Remove from favourites'
                             : 'Favourite',
-                        variant: LumesteadIconButtonVariant.overlay,
-                        isActive: widget.item.isFavorite,
-                        activeColor: colors.accentSecondary,
-                        onPressed: widget.onToggleFavorite,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onToggleFavorite,
+                          child: SizedBox(
+                            width: LumesteadSizes.minTouchTarget,
+                            height: LumesteadSizes.minTouchTarget,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: duration,
+                                width: _hovered ? 28 : 22,
+                                height: _hovered ? 28 : 22,
+                                decoration: BoxDecoration(
+                                  color: _hovered
+                                      ? colors.overlaySurface
+                                      : (widget.item.isFavorite
+                                            ? colors.overlaySurface.withValues(
+                                                alpha: 0.62,
+                                              )
+                                            : colors.background.withValues(
+                                                alpha: 0,
+                                              )),
+                                  borderRadius: LumesteadRadius.pillAll,
+                                ),
+                                child: Icon(
+                                  widget.item.isFavorite
+                                      ? LumesteadIcons.favoritesFilled
+                                      : LumesteadIcons.favorites,
+                                  size: _hovered ? 16 : 13,
+                                  color: widget.item.isFavorite
+                                      ? colors.accentSecondary
+                                      : colors.overlayInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  // Bottom-left quiet caption on hover
+                  if (_hovered && !widget.selectionMode)
+                    Positioned(
+                      left: LumesteadSpacing.xs,
+                      right: widget.item.isVideo ? 68 : LumesteadSpacing.xs,
+                      bottom: LumesteadSpacing.xs,
+                      child: Text(
+                        widget.item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.micro.copyWith(
+                          color: colors.overlayInk,
+                        ),
                       ),
                     ),
                   // Bottom-right video duration pill
@@ -225,7 +298,7 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                       right: LumesteadSpacing.xs,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: LumesteadSpacing.xs,
+                          horizontal: 7,
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
@@ -237,10 +310,10 @@ class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
                           children: [
                             Icon(
                               LumesteadIcons.play,
-                              size: 13,
+                              size: 11,
                               color: colors.overlayInk,
                             ),
-                            const SizedBox(width: 2),
+                            const SizedBox(width: 3),
                             Text(
                               widget.item.durationFormatted,
                               style: theme.typography.micro.copyWith(

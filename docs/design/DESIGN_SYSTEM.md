@@ -49,14 +49,15 @@ Every text/surface pair was audited against **WCAG 2.1 AA** (`>= 4.5:1` for norm
 ## 2. Typography
 
 - **Interface family:** `Inter` (bundled `.ttf` assets under `assets/fonts/inter/`, 4 weights max: `400` Regular, `500` Medium, `600` SemiBold, `700` Bold).
-- **Editorial Display family:** `Fraunces` (bundled `.ttf` assets under `assets/fonts/fraunces/`, weight `500` / `600`, reserved strictly for hero titles, empty-state display headings, and album header titles).
+- **Editorial Display family:** `Fraunces` (bundled `.ttf` assets under `assets/fonts/fraunces/`, weight `500`, reserved strictly for the `Lumestead` brand mark and onboarding / featured hero moments).
+- **Iconography:** Open-licensed `lucide_icons_flutter` (`^4.0.5`, MIT / ISC, uniform stroke weight) isolated behind `LumesteadIcons`. Stock `MaterialIcons` font removed.
 - **System text scale clamp:** `1.0` to `2.0` (`MediaQuery.textScaler.clamp(minScaleFactor: 1.0, maxScaleFactor: 2.0)`), ensuring accessibility up to 200% without layout breakage.
 
 | Token | Family | Size (sp) | Line Height | Weight | Letter Spacing | Usage |
 | --- | --- | --- | --- | --- | --- | --- |
-| `displayHero` | `Fraunces` | `36` (`28` compact) | `1.15` | `600` | `-0.6` | Onboarding & featured collection hero |
-| `headlineLarge` | `Fraunces` | `26` (`22` compact) | `1.20` | `500` | `-0.4` | Section headers, album titles |
-| `titleMedium` | `Inter` | `17` | `1.30` | `600` | `-0.2` | Panel headers, dialogs, card titles |
+| `displayHero` | `Fraunces` | `30` (`24` compact) | `1.15` | `500` | `-0.5` | Brand mark, onboarding hero, empty-state display |
+| `headlineLarge` | `Inter` | `24` (`20` compact) | `1.20` | `600` | `-0.4` | Section headers (`All Memories`, `Albums`, `Settings`) |
+| `titleMedium` | `Inter` | `17` | `1.30` | `600` | `-0.2` | Month/year headings, dialogs, card titles |
 | `bodyMedium` | `Inter` | `14` | `1.45` | `400` | `0.0` | Body copy, descriptions, settings |
 | `labelMedium` | `Inter` | `13` | `1.25` | `500` | `0.1` | Buttons, nav items, filter chips |
 | `caption` | `Inter` | `12` | `1.30` | `400` | `0.2` | EXIF metadata, timestamps, counts |
@@ -66,13 +67,13 @@ Every text/surface pair was audited against **WCAG 2.1 AA** (`>= 4.5:1` for norm
 
 ## 3. Spacing, Radius, Elevation & Breakpoints
 
-- **Spacing scale (4 px base):** `xxs=4`, `xs=8`, `sm=12`, `md=16`, `lg=24`, `xl=32`, `xxl=48`, `xxxl=64`.
-- **Radius scale:** `none=0`, `xs=4` (photo tile inner), `sm=8` (buttons, inputs, chips), `md=12` (cards, menus, albums), `lg=16` (dialogs, sheets), `pill=999` (badges, search pill).
+- **Spacing scale (4 px base):** `xxs=4`, `gridGapCompact=4`, `gridGapExpanded=6`, `xs=8`, `sm=12`, `md=16`, `lg=24`, `xl=32`, `xxl=48`, `xxxl=64`.
+- **Radius scale:** `none=0`, `xs=4` (`gridTileAll` photo/video contact-sheet tile), `sm=8` (buttons, inputs, sidebar items), `md=12` (cards, menus, albums), `lg=16` (dialogs, sheets), `pill=999` (badges, compact filter pills).
 - **Breakpoints:**
-  - `compact`: `width < 600` (Mobile: 2–3 column grid, bottom nav, compact top bar, modal bottom sheets)
-  - `medium`: `600 <= width < 1024` (Tablet: navigation rail, 4–5 column grid, adaptive side sheet)
-  - `expanded`: `width >= 1024` (Desktop: persistent `240 px` sidebar, top toolbar + search, multi-column grid, keyboard shortcuts, slide-over inspector)
-- **Touch targets:** Minimum `44×44 dp` interactive hit target on all controls (verified by accessibility tests).
+  - `compact`: `width < 600` (Mobile: 2–3 column grid, `64 px` bottom nav, single-row `48 px` top bar, modal bottom sheets)
+  - `medium`: `600 <= width < 1024` (Tablet: `72 px` navigation rail, 3–4 column grid, adaptive side sheet)
+  - `expanded`: `width >= 1024` (Desktop: persistent `236 px` sidebar with quiet library switcher, `52 px` top bar, multi-column grid, keyboard shortcuts, slide-over inspector)
+- **Touch targets:** Minimum `48×48 dp` interactive hit target wrapper (`LumesteadSizes.minTouchTarget`) around all actionable controls and compact visual chips (verified by accessibility tests).
 
 ---
 

@@ -10,7 +10,7 @@ Last audited: **2026-12-04**
 | --- | --- | --- | --- |
 | **Inter** | Rasmus Andersson / Google Fonts | SIL Open Font License 1.1 (`OFL-1.1`) | `assets/fonts/inter/` |
 | **Fraunces** | Undercase Type / Google Fonts | SIL Open Font License 1.1 (`OFL-1.1`) | `assets/fonts/fraunces/` |
-| **Material Icons** | Google / Flutter SDK | Apache License 2.0 (`Apache-2.0`) | `assets/fonts/icons/` |
+| **Lucide Icons** | Lucide Contributors (`lucide_icons_flutter ^4.0.5`) | ISC License / MIT Package | Bundled via `lucide_icons_flutter` |
 
 ## Bundled Demo Media
 

@@ -69,7 +69,7 @@ class AlbumsScreen extends ConsumerWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Albums', style: theme.typography.displayHero),
+                        Text('Albums', style: theme.typography.headlineLarge),
                         Text(
                           'Curated collections, smart queries, and repository folders without duplicating files.',
                           style: theme.typography.caption,

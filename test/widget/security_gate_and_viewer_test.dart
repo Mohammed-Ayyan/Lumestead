@@ -19,7 +19,14 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: MediaQueryData(size: size),
-        child: const ProviderScope(child: LumesteadApp()),
+        child: ProviderScope(
+          overrides: [
+            onboardingCompletedProvider.overrideWith(
+              () => OnboardingCompletedNotifier(true),
+            ),
+          ],
+          child: const LumesteadApp(),
+        ),
       ),
     );
     await tester.runAsync(
@@ -33,8 +40,8 @@ void main() {
     (tester) async {
       await pumpApp(tester);
 
-      // Open repo picker from sidebar footer
-      await tester.tap(find.text('studio-lumestead/memories-archive'));
+      // Open repo picker from quiet sidebar footer
+      await tester.tap(find.text('Memories Archive'));
       await tester.pumpAndSettle();
 
       expect(find.text('Connected Repositories'), findsOneWidget);
@@ -56,10 +63,7 @@ void main() {
       await tester.tap(find.text('I understand, open public repo'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('studio-lumestead/field-notes-public'),
-        findsWidgets,
-      );
+      expect(find.text('Field Notes Public'), findsWidgets);
     },
   );
 

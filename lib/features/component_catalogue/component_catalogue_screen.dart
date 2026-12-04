@@ -54,7 +54,10 @@ class _ComponentCatalogueScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Component Catalogue', style: theme.typography.displayHero),
+              Text(
+                'Component Catalogue',
+                style: theme.typography.headlineLarge,
+              ),
               const SizedBox(height: 4),
               Text(
                 'Authoritative tokens, WCAG AA contrast pairs, typography, and 7-state primitives.',
@@ -95,11 +98,11 @@ class _ComponentCatalogueScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Display Hero — Fraunces 36/28',
+                      'Display Hero — Fraunces 30/24',
                       style: theme.typography.displayHero,
                     ),
                     Text(
-                      'Headline Large — Fraunces 26/22',
+                      'Headline Large — Inter 24/20 SemiBold',
                       style: theme.typography.headlineLarge,
                     ),
                     Text(

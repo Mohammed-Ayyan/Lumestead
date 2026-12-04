@@ -13,6 +13,7 @@ import '../design_system/tokens/lumestead_typography.dart';
 import '../features/albums/albums_screen.dart';
 import '../features/component_catalogue/component_catalogue_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import '../features/repositories/repositories_sheet.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/viewer/viewer_screen.dart';
@@ -67,10 +68,16 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final onboarded = ref.read(onboardingCompletedProvider);
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/',
+    initialLocation: onboarded ? '/' : '/onboarding',
     routes: [
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: '/onboarding',
+        builder: (_, _) => const OnboardingScreen(),
+      ),
       ShellRoute(
         navigatorKey: _shellNavigatorKey,
         builder: (context, state, child) {
@@ -176,6 +183,7 @@ class _ShellHost extends ConsumerWidget {
       onNavigate: (path) => context.go(path),
       repoLabel: activeRepo?.fullName ?? 'Connecting…',
       isReadOnlyPreview: capabilities.isReadOnlyPreview,
+      isPublicRepo: activeRepo?.isPublic ?? false,
       isDark: brightness == Brightness.dark,
       onToggleBrightness: () => ref.read(brightnessProvider.notifier).toggle(),
       onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),

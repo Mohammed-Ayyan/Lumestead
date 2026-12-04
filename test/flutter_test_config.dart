@@ -25,13 +25,15 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     await loader.load();
   }
 
-  final iconsFile = File('assets/fonts/icons/MaterialIcons-Regular.otf');
-  if (iconsFile.existsSync()) {
-    final loader = FontLoader('MaterialIcons');
-    loader.addFont(
-      Future.value(ByteData.sublistView(iconsFile.readAsBytesSync())),
+  try {
+    final lucideBytes = await rootBundle.load(
+      'packages/lucide_icons_flutter/assets/lucide.ttf',
     );
+    final loader = FontLoader('packages/lucide_icons_flutter/Lucide');
+    loader.addFont(Future.value(lucideBytes));
     await loader.load();
+  } catch (_) {
+    // Package font manifests may already be active depending on test runner.
   }
 
   await testMain();

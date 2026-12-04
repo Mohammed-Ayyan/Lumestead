@@ -22,6 +22,39 @@ final storageProvider = Provider<StorageProvider>((ref) {
   );
 });
 
+/// First-run onboarding completion flag (defaults to false for first impression,
+/// bypassed automatically in 20k profile benchmark runs).
+class OnboardingCompletedNotifier extends Notifier<bool> {
+  OnboardingCompletedNotifier([this.initialCompleted = false]);
+
+  final bool initialCompleted;
+
+  @override
+  bool build() => AppConfig.benchmark20kMode || initialCompleted;
+
+  void complete() => state = true;
+  void reset() => state = false;
+}
+
+final onboardingCompletedProvider =
+    NotifierProvider<OnboardingCompletedNotifier, bool>(
+      OnboardingCompletedNotifier.new,
+    );
+
+/// Strip location EXIF on upload (privacy-by-default per Rule A6.4).
+class StripLocationExifNotifier extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void setEnabled(bool enabled) => state = enabled;
+  void toggle() => state = !state;
+}
+
+final stripLocationExifProvider =
+    NotifierProvider<StripLocationExifNotifier, bool>(
+      StripLocationExifNotifier.new,
+    );
+
 /// Theme brightness state (defaults to Studio Dark).
 class BrightnessNotifier extends Notifier<Brightness> {
   @override

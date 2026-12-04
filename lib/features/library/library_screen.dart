@@ -15,6 +15,7 @@ import '../../design_system/components/lumestead_skeleton.dart';
 import '../../design_system/components/lumestead_state_view.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_motion.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
 
@@ -36,6 +37,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _yearKeys = {};
+  int? _activeTimelineYear;
   bool _benchStarted = false;
   String? _benchSummary;
   final List<double> _frameTimingsMs = [];
@@ -191,11 +194,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           theme.isCompact
                               ? LumesteadSpacing.md
                               : LumesteadSpacing.lg,
-                          LumesteadSpacing.lg,
+                          theme.isCompact
+                              ? LumesteadSpacing.sm
+                              : LumesteadSpacing.md,
                           theme.isCompact
                               ? LumesteadSpacing.md
                               : LumesteadSpacing.lg,
-                          LumesteadSpacing.md,
+                          LumesteadSpacing.xs,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,7 +208,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             _HeaderRow(
                               heading: heading,
                               subtitle:
-                                  '$photoCount photos · $videoCount videos · ${snapshot.repository.fullName}',
+                                  '$photoCount photos · $videoCount videos',
                               isReadOnly: !canWrite,
                               layoutMode: layoutMode,
                               sortOrder: sortOrder,
@@ -220,36 +225,60 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   .read(gallerySortOrderProvider.notifier)
                                   .setSort(val),
                             ),
-                            const SizedBox(height: LumesteadSpacing.md),
-                            Wrap(
-                              spacing: LumesteadSpacing.sm,
-                              runSpacing: LumesteadSpacing.sm,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: theme.isCompact
-                                      ? double.infinity
-                                      : 340,
-                                  child: LumesteadSearchField(
-                                    controller: _searchController,
-                                    focusNode: _searchFocusNode,
-                                    onChanged: (v) => ref
-                                        .read(searchQueryProvider.notifier)
-                                        .setQuery(v),
-                                    onClear: () => ref
-                                        .read(searchQueryProvider.notifier)
-                                        .setQuery(''),
-                                  ),
-                                ),
-                                if (!widget.favoritesOnlyView)
-                                  _FilterStrip(
-                                    active: activeFilter,
-                                    onSelect: (f) => ref
-                                        .read(mediaFilterProvider.notifier)
-                                        .setFilter(f),
-                                  ),
-                              ],
+                            SizedBox(
+                              height: theme.isCompact
+                                  ? LumesteadSpacing.xs
+                                  : LumesteadSpacing.sm,
                             ),
+                            if (theme.isCompact) ...[
+                              LumesteadSearchField(
+                                controller: _searchController,
+                                focusNode: _searchFocusNode,
+                                onChanged: (v) => ref
+                                    .read(searchQueryProvider.notifier)
+                                    .setQuery(v),
+                                onClear: () => ref
+                                    .read(searchQueryProvider.notifier)
+                                    .setQuery(''),
+                              ),
+                              if (!widget.favoritesOnlyView) ...[
+                                const SizedBox(height: LumesteadSpacing.xxs),
+                                _FilterStrip(
+                                  active: activeFilter,
+                                  compactScrollable: true,
+                                  onSelect: (f) => ref
+                                      .read(mediaFilterProvider.notifier)
+                                      .setFilter(f),
+                                ),
+                              ],
+                            ] else
+                              Wrap(
+                                spacing: LumesteadSpacing.sm,
+                                runSpacing: LumesteadSpacing.xs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 320,
+                                    child: LumesteadSearchField(
+                                      controller: _searchController,
+                                      focusNode: _searchFocusNode,
+                                      onChanged: (v) => ref
+                                          .read(searchQueryProvider.notifier)
+                                          .setQuery(v),
+                                      onClear: () => ref
+                                          .read(searchQueryProvider.notifier)
+                                          .setQuery(''),
+                                    ),
+                                  ),
+                                  if (!widget.favoritesOnlyView)
+                                    _FilterStrip(
+                                      active: activeFilter,
+                                      onSelect: (f) => ref
+                                          .read(mediaFilterProvider.notifier)
+                                          .setFilter(f),
+                                    ),
+                                ],
+                              ),
                           ],
                         ),
                       ),
@@ -347,16 +376,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 if (widget.timelineMode && items.isNotEmpty && !theme.isCompact)
                   Positioned(
                     right: LumesteadSpacing.sm,
-                    top: 160,
+                    top: 140,
                     child: _YearJumpRail(
                       years: items
                           .map((m) => m.capturedAt.year)
                           .toSet()
                           .toList(),
+                      selectedYear: _activeTimelineYear,
                       onSelectYear: (yr) {
-                        ref
-                            .read(toastQueueProvider.notifier)
-                            .show('Filtered timeline focus: $yr');
+                        setState(() => _activeTimelineYear = yr);
+                        final key = _yearKeys[yr];
+                        final ctx = key?.currentContext;
+                        if (ctx != null) {
+                          Scrollable.ensureVisible(
+                            ctx,
+                            duration: LumesteadMotion.effectiveDuration(
+                              context,
+                              LumesteadMotion.normal,
+                            ),
+                            curve: LumesteadMotion.standard,
+                            alignment: 0.04,
+                          );
+                        } else {
+                          ref
+                              .read(toastQueueProvider.notifier)
+                              .show('Jumped to $yr');
+                        }
                       },
                     ),
                   ),
@@ -388,11 +433,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       groups.putIfAbsent(key, () => []).add(item);
     }
 
+    final seenYears = <int>{};
+    final gridGap = theme.isCompact
+        ? LumesteadSpacing.gridGapCompact
+        : LumesteadSpacing.gridGapExpanded;
+
     final slivers = <Widget>[];
     for (final entry in groups.entries) {
+      final groupYear = entry.value.first.capturedAt.year;
+      final yearAnchorKey = seenYears.add(groupYear)
+          ? _yearKeys.putIfAbsent(groupYear, GlobalKey.new)
+          : null;
+
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(
+            key: yearAnchorKey,
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
               LumesteadSpacing.md,
@@ -403,7 +459,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               children: [
                 Text(entry.key, style: theme.typography.titleMedium),
                 const SizedBox(width: LumesteadSpacing.xs),
-                Text('${entry.value.length}', style: theme.typography.caption),
+                Text(
+                  '· ${entry.value.length}',
+                  style: theme.typography.caption,
+                ),
               ],
             ),
           ),
@@ -418,16 +477,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               final width = constraints.crossAxisExtent;
               final columns = theme.isCompact
                   ? (layoutMode == GalleryLayoutMode.uniform ? 3 : 2)
-                  : (width / 230).floor().clamp(3, 6);
+                  : (width / 224).floor().clamp(3, 6);
 
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  crossAxisSpacing: LumesteadSpacing.xs,
-                  mainAxisSpacing: LumesteadSpacing.xs,
+                  crossAxisSpacing: gridGap,
+                  mainAxisSpacing: gridGap,
                   childAspectRatio: layoutMode == GalleryLayoutMode.uniform
                       ? 1.0
-                      : 1.18,
+                      : 1.24,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = entry.value[index];
@@ -719,10 +778,17 @@ class _HeaderRow extends StatelessWidget {
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(heading, style: theme.typography.displayHero),
-        const SizedBox(height: 2),
+        Text(
+          heading,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.headlineLarge,
+        ),
+        const SizedBox(height: 1),
         Text(
           isReadOnly ? '$subtitle · Read-only' : subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: theme.typography.caption,
         ),
       ],
@@ -768,13 +834,12 @@ class _HeaderRow extends StatelessWidget {
     );
 
     if (theme.isCompact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          titleBlock,
-          const SizedBox(height: LumesteadSpacing.sm),
-          controls,
-        ],
+      return Wrap(
+        spacing: LumesteadSpacing.xs,
+        runSpacing: LumesteadSpacing.xs,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [titleBlock, controls],
       );
     }
 
@@ -790,10 +855,15 @@ class _HeaderRow extends StatelessWidget {
 }
 
 class _FilterStrip extends StatelessWidget {
-  const _FilterStrip({required this.active, required this.onSelect});
+  const _FilterStrip({
+    required this.active,
+    required this.onSelect,
+    this.compactScrollable = false,
+  });
 
   final MediaFilterType active;
   final ValueChanged<MediaFilterType> onSelect;
+  final bool compactScrollable;
 
   @override
   Widget build(BuildContext context) {
@@ -806,55 +876,92 @@ class _FilterStrip extends StatelessWidget {
       MediaFilterType.favorites: 'Favourites',
     };
 
-    return Wrap(
-      spacing: LumesteadSpacing.xs,
-      runSpacing: LumesteadSpacing.xs,
-      children: [
-        for (final entry in labels.entries)
-          GestureDetector(
+    final chips = [
+      for (final entry in labels.entries)
+        Semantics(
+          button: true,
+          selected: active == entry.key,
+          label: 'Filter: ${entry.value}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () => onSelect(entry.key),
-            child: Container(
+            child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minWidth: LumesteadSizes.minTouchTarget,
                 minHeight: LumesteadSizes.minTouchTarget,
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: LumesteadSpacing.sm,
-                vertical: LumesteadSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: active == entry.key
-                    ? colors.accentPrimarySubtle
-                    : colors.surface,
-                borderRadius: LumesteadRadius.pillAll,
-                border: Border.all(
-                  color: active == entry.key
-                      ? colors.accentPrimary
-                      : colors.hairline,
-                ),
-              ),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  entry.value,
-                  style: theme.typography.labelMedium.copyWith(
+                child: AnimatedContainer(
+                  duration: LumesteadMotion.effectiveDuration(
+                    context,
+                    LumesteadMotion.fast,
+                  ),
+                  height: LumesteadSizes.compactChipHeight,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LumesteadSpacing.sm,
+                  ),
+                  decoration: BoxDecoration(
                     color: active == entry.key
-                        ? colors.accentPrimary
-                        : colors.textSecondary,
+                        ? colors.accentPrimarySubtle
+                        : colors.surface,
+                    borderRadius: LumesteadRadius.pillAll,
+                    border: Border.all(
+                      color: active == entry.key
+                          ? colors.accentPrimary
+                          : colors.hairline,
+                    ),
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      entry.value,
+                      style: theme.typography.labelMedium.copyWith(
+                        color: active == entry.key
+                            ? colors.accentPrimary
+                            : colors.textSecondary,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-      ],
+        ),
+    ];
+
+    if (compactScrollable) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < chips.length; i++) ...[
+              chips[i],
+              if (i < chips.length - 1)
+                const SizedBox(width: LumesteadSpacing.xxs),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: LumesteadSpacing.xxs,
+      runSpacing: LumesteadSpacing.xxs,
+      children: chips,
     );
   }
 }
 
 class _YearJumpRail extends StatelessWidget {
-  const _YearJumpRail({required this.years, required this.onSelectYear});
+  const _YearJumpRail({
+    required this.years,
+    required this.onSelectYear,
+    this.selectedYear,
+  });
 
   final List<int> years;
+  final int? selectedYear;
   final ValueChanged<int> onSelectYear;
 
   @override
@@ -863,7 +970,7 @@ class _YearJumpRail extends StatelessWidget {
     final colors = theme.colors;
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: LumesteadSpacing.xs,
+        horizontal: LumesteadSpacing.xxs,
         vertical: LumesteadSpacing.xs,
       ),
       decoration: BoxDecoration(
@@ -875,11 +982,41 @@ class _YearJumpRail extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final y in years)
-            GestureDetector(
-              onTap: () => onSelectYear(y),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-                child: Text('$y', style: theme.typography.micro),
+            Semantics(
+              button: true,
+              selected: y == selectedYear,
+              label: 'Jump to year $y',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelectYear(y),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: LumesteadSizes.minTouchTarget,
+                    minHeight: LumesteadSizes.minTouchTarget,
+                  ),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: y == selectedYear
+                            ? colors.accentPrimarySubtle
+                            : colors.background.withValues(alpha: 0),
+                        borderRadius: LumesteadRadius.pillAll,
+                      ),
+                      child: Text(
+                        '$y',
+                        style: theme.typography.micro.copyWith(
+                          color: y == selectedYear
+                              ? colors.accentPrimary
+                              : colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
         ],

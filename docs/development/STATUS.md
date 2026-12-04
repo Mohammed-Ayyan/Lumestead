@@ -12,11 +12,12 @@ Legend:
 
 | Feature | Windows | Android | iOS | Hosted Web (Read-Only) | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| Design System & Token Compliance | Implemented | Implemented | Implemented | **Verified** | `flutter analyze` (0 issues), `token_compliance_test.dart`, `flutter build web --wasm`, `flutter run -d chrome` |
+| Design System & Token Compliance | Implemented | Implemented | Implemented | **Verified** | `flutter analyze --fatal-infos` (0 issues), `token_compliance_test.dart`, `lucide_icons_flutter ^4.0.5`, `flutter run -d chrome` |
 | Component Catalogue (7 states) | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/catalogue_1280x800.png`, `lumestead_app_test.dart` |
-| Adaptive Shell & Navigation | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/chrome_live_running.png`, `chrome_profile_20k.png`, 6 viewport tests |
-| Library Grid / Editorial / Timeline | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `FakeStorageProvider` + Chrome `--profile` 20k scroll (`p95=7.90–10.10ms`) |
-| Media Viewer (Zoom / Pan / EXIF) | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/viewer/viewer_screen.dart` |
+| Onboarding & First-Run Guide | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | 4-step mock walkthrough (`onboarding_1280x800_dark.png`, `after_onboarding_1280x800_dark.png`, `lumestead_app_test.dart`) |
+| Adaptive Shell & Quiet Switcher | Implemented | Implemented | Implemented | **Verified** | `after_mobile_390x844_dark.png`, `after_tablet_768x1024_dark.png`, `after_desktop_1280x800_dark.png`, 6 viewport tests |
+| Library Grid / Editorial / Timeline | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `FakeStorageProvider` + year jump keys + Chrome `--profile` 20k scroll (`p95=7.90–10.10ms`) |
+| Media Viewer (Zoom / Pan / Scrub / EXIF) | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/viewer/viewer_screen.dart` + inline scrub bar & tap-hide chrome test |
 | Albums & Smart Albums | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/albums/albums_screen.dart` |
 | Local Search & Filters | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/app/providers.dart` |
 | Public Repo Blocking EXIF Gate | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | Tested against `FakeStorageProvider` in `security_gate_and_viewer_test.dart` |
@@ -29,9 +30,10 @@ Legend:
 ## 2. Build, Benchmark & Audit Measurements (2026-12-04)
 
 - **`flutter --version`:** `Flutter 3.50.1` / `Dart 3.14.0`
-- **`dart format --output=none --set-exit-if-changed lib test`:** Clean (53 files)
-- **`flutter analyze`:** Clean (`No issues found!`)
-- **`flutter test`:** `31/31` passing
+- **`dart format --output=none --set-exit-if-changed lib test spikes`:** Clean (55 files)
+- **`flutter analyze --fatal-infos`:** Clean (`No issues found!`)
+- **`flutter test`:** `35/35` passing (including `token_compliance_test.dart`, 7 golden views, accessibility guidelines, onboarding flow, inline video scrub preview)
+- **`node --test services/web_auth/test/security.test.mjs`:** `4/4` passing
 - **`flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true`:** Built `build\web`
 - **`flutter run -d chrome --profile --dart-define=LUMESTEAD_BENCHMARK_20K=true`:**
   - Run 1 (`486` frames): `p50=5.30ms`, `p95=7.90ms`, `p99=14.90ms`, `max=249.40ms`

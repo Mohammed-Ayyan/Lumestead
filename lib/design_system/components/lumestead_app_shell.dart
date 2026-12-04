@@ -40,6 +40,8 @@ class LumesteadAppShell extends StatelessWidget {
     required this.onToggleBrightness,
     required this.onOpenRepoPicker,
     required this.child,
+    this.isPublicRepo = false,
+    this.syncLabel = 'Synced',
     this.toolbarTrailing,
   });
 
@@ -48,6 +50,8 @@ class LumesteadAppShell extends StatelessWidget {
   final ValueChanged<String> onNavigate;
   final String repoLabel;
   final bool isReadOnlyPreview;
+  final bool isPublicRepo;
+  final String syncLabel;
   final bool isDark;
   final VoidCallback onToggleBrightness;
   final VoidCallback onOpenRepoPicker;
@@ -67,6 +71,8 @@ class LumesteadAppShell extends StatelessWidget {
             _CompactTopBar(
               repoLabel: repoLabel,
               isReadOnlyPreview: isReadOnlyPreview,
+              isPublicRepo: isPublicRepo,
+              syncLabel: syncLabel,
               isDark: isDark,
               onToggleBrightness: onToggleBrightness,
               onOpenRepoPicker: onOpenRepoPicker,
@@ -93,6 +99,8 @@ class LumesteadAppShell extends StatelessWidget {
               onNavigate: onNavigate,
               repoLabel: repoLabel,
               isReadOnlyPreview: isReadOnlyPreview,
+              isPublicRepo: isPublicRepo,
+              syncLabel: syncLabel,
               onOpenRepoPicker: onOpenRepoPicker,
             )
           else
@@ -137,6 +145,8 @@ class _DesktopSidebar extends StatelessWidget {
     required this.onNavigate,
     required this.repoLabel,
     required this.isReadOnlyPreview,
+    required this.isPublicRepo,
+    required this.syncLabel,
     required this.onOpenRepoPicker,
   });
 
@@ -145,12 +155,18 @@ class _DesktopSidebar extends StatelessWidget {
   final ValueChanged<String> onNavigate;
   final String repoLabel;
   final bool isReadOnlyPreview;
+  final bool isPublicRepo;
+  final String syncLabel;
   final VoidCallback onOpenRepoPicker;
 
   @override
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
+    final displayTitle = friendlyLibraryLabel(repoLabel);
+    final quietStatus = isReadOnlyPreview
+        ? 'Read-only preview'
+        : '$syncLabel · ${isPublicRepo ? 'Public' : 'Private'}';
 
     return Container(
       width: LumesteadSizes.desktopSidebarWidth,
@@ -165,17 +181,14 @@ class _DesktopSidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: LumesteadSpacing.xs,
-              vertical: LumesteadSpacing.xs,
+              vertical: LumesteadSpacing.xxs,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(AppConfig.appName, style: theme.typography.headlineLarge),
+                Text(AppConfig.appName, style: theme.typography.displayHero),
                 const SizedBox(height: 2),
-                Text(
-                  'Your storage · Your rules',
-                  style: theme.typography.caption,
-                ),
+                Text('Private photo library', style: theme.typography.caption),
               ],
             ),
           ),
@@ -192,54 +205,129 @@ class _DesktopSidebar extends StatelessWidget {
               ],
             ),
           ),
-          GestureDetector(
+          _QuietLibrarySwitcher(
+            title: displayTitle,
+            subtitle: quietStatus,
+            tooltip: 'Switch library ($repoLabel)',
+            isPublicRepo: isPublicRepo,
             onTap: onOpenRepoPicker,
-            child: Container(
-              padding: const EdgeInsets.all(LumesteadSpacing.sm),
-              decoration: BoxDecoration(
-                color: colors.surfaceRaised,
-                borderRadius: LumesteadRadius.mdAll,
-                border: Border.all(color: colors.hairline),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    LumesteadIcons.lock,
-                    size: LumesteadSizes.iconSm,
-                    color: colors.accentPrimary,
-                  ),
-                  const SizedBox(width: LumesteadSpacing.xs),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          repoLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.labelMedium,
-                        ),
-                        Text(
-                          isReadOnlyPreview
-                              ? 'Read-only web preview'
-                              : 'Connected repository',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.caption,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    LumesteadIcons.chevronDown,
-                    size: LumesteadSizes.iconSm,
-                    color: colors.textSecondary,
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuietLibrarySwitcher extends StatefulWidget {
+  const _QuietLibrarySwitcher({
+    required this.title,
+    required this.subtitle,
+    required this.tooltip,
+    required this.isPublicRepo,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final String tooltip;
+  final bool isPublicRepo;
+  final VoidCallback onTap;
+
+  @override
+  State<_QuietLibrarySwitcher> createState() => _QuietLibrarySwitcherState();
+}
+
+class _QuietLibrarySwitcherState extends State<_QuietLibrarySwitcher> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+
+    return Semantics(
+      button: true,
+      tooltip: widget.tooltip,
+      label: '${widget.title}, ${widget.subtitle}. Switch library',
+      child: FocusableActionDetector(
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: LumesteadMotion.effectiveDuration(
+              context,
+              LumesteadMotion.fast,
+            ),
+            constraints: const BoxConstraints(
+              minHeight: LumesteadSizes.minTouchTarget,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: LumesteadSpacing.sm,
+              vertical: LumesteadSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: _hovered ? colors.surfaceRaised : colors.surface,
+              borderRadius: LumesteadRadius.smAll,
+              border: Border.all(
+                color: _focused ? colors.focusRing : colors.hairline,
+                width: _focused
+                    ? LumesteadSizes.focusRingWidth
+                    : LumesteadSizes.borderHairline,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: widget.isPublicRepo
+                        ? colors.warning
+                        : colors.accentPrimary,
+                    borderRadius: LumesteadRadius.pillAll,
+                  ),
+                ),
+                const SizedBox(width: LumesteadSpacing.xs),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.labelMedium,
+                      ),
+                      Text(
+                        widget.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.caption,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  LumesteadIcons.chevronDown,
+                  size: LumesteadSizes.iconSm,
+                  color: colors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -458,6 +546,8 @@ class _CompactTopBar extends StatelessWidget {
   const _CompactTopBar({
     required this.repoLabel,
     required this.isReadOnlyPreview,
+    required this.isPublicRepo,
+    required this.syncLabel,
     required this.isDark,
     required this.onToggleBrightness,
     required this.onOpenRepoPicker,
@@ -465,6 +555,8 @@ class _CompactTopBar extends StatelessWidget {
 
   final String repoLabel;
   final bool isReadOnlyPreview;
+  final bool isPublicRepo;
+  final String syncLabel;
   final bool isDark;
   final VoidCallback onToggleBrightness;
   final VoidCallback onOpenRepoPicker;
@@ -473,49 +565,87 @@ class _CompactTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
+    final friendlyName = friendlyLibraryLabel(repoLabel);
 
     return Container(
       color: colors.surface,
       padding: const EdgeInsets.symmetric(
-        horizontal: LumesteadSpacing.md,
-        vertical: LumesteadSpacing.xs,
+        horizontal: LumesteadSpacing.sm,
+        vertical: LumesteadSpacing.xxs,
       ),
       child: SafeArea(
         bottom: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: onOpenRepoPicker,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      AppConfig.appName,
-                      style: theme.typography.titleMedium,
+        child: SizedBox(
+          height: LumesteadSizes.minTouchTarget,
+          child: Row(
+            children: [
+              const SizedBox(width: LumesteadSpacing.xxs),
+              Text(AppConfig.appName, style: theme.typography.displayHero),
+              const SizedBox(width: LumesteadSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: '$friendlyName library, $syncLabel. Switch repository',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenRepoPicker,
+                    child: SizedBox(
+                      height: LumesteadSizes.minTouchTarget,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LumesteadSpacing.xs,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceRaised,
+                            borderRadius: LumesteadRadius.pillAll,
+                            border: Border.all(color: colors.hairline),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: isPublicRepo
+                                      ? colors.warning
+                                      : colors.accentPrimary,
+                                  borderRadius: LumesteadRadius.pillAll,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  isReadOnlyPreview
+                                      ? '$friendlyName · Preview'
+                                      : friendlyName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.typography.caption.copyWith(
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                    Text(
-                      isReadOnlyPreview ? '$repoLabel · Read-only' : repoLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.caption,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-            LumesteadIconButton(
-              icon: LumesteadIcons.repo,
-              tooltip: 'Repositories',
-              onPressed: onOpenRepoPicker,
-            ),
-            LumesteadIconButton(
-              icon: isDark ? LumesteadIcons.lightMode : LumesteadIcons.darkMode,
-              tooltip: isDark ? 'Light theme' : 'Dark theme',
-              onPressed: onToggleBrightness,
-            ),
-          ],
+              LumesteadIconButton(
+                icon: isDark
+                    ? LumesteadIcons.lightMode
+                    : LumesteadIcons.darkMode,
+                tooltip: isDark ? 'Light theme' : 'Dark theme',
+                onPressed: onToggleBrightness,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -616,4 +746,16 @@ class _BottomNavItem extends StatelessWidget {
 bool _isRouteMatch(String currentPath, String targetPath) {
   if (targetPath == '/') return currentPath == '/';
   return currentPath.startsWith(targetPath);
+}
+
+/// Converts a Git `owner/repo-name` slug into a calm, human-friendly library name
+/// while leaving full owner/repo details inside the repository switcher sheet.
+String friendlyLibraryLabel(String repoSlug) {
+  final raw = repoSlug.contains('/') ? repoSlug.split('/').last : repoSlug;
+  final words = raw
+      .split(RegExp(r'[-_]+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+      .toList();
+  return words.isEmpty ? repoSlug : words.join(' ');
 }

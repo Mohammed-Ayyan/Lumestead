@@ -5,6 +5,8 @@ class LumesteadSpacing {
   const LumesteadSpacing._();
 
   static const double xxs = 4;
+  static const double gridGapCompact = 4;
+  static const double gridGapExpanded = 6;
   static const double xs = 8;
   static const double sm = 12;
   static const double md = 16;
@@ -25,6 +27,7 @@ class LumesteadRadius {
   static const double pill = 999;
 
   static const BorderRadius xsAll = BorderRadius.all(Radius.circular(xs));
+  static const BorderRadius gridTileAll = BorderRadius.all(Radius.circular(xs));
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
   static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
@@ -53,10 +56,11 @@ class LumesteadSizes {
   static const double buttonHeight = 48;
   static const double compactButtonHeight = 48;
   static const double inputHeight = 48;
-  static const double desktopSidebarWidth = 244;
-  static const double tabletRailWidth = 76;
-  static const double bottomNavHeight = 68;
-  static const double topToolbarHeight = 60;
+  static const double compactChipHeight = 34;
+  static const double desktopSidebarWidth = 236;
+  static const double tabletRailWidth = 72;
+  static const double bottomNavHeight = 64;
+  static const double topToolbarHeight = 52;
   static const double inspectorPanelWidth = 340;
 
   static const double iconSm = 16;

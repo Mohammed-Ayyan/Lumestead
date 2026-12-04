@@ -13,6 +13,7 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | **Dart SDK** | `3.14.0` | Language & isolate runtime | Win, And, iOS, Web | BSD-3-Clause | `releases_windows.json` (2026-12-04) |
 | `material_ui` | `^1.0.0` | Decoupled Material primitives & localization delegates (`GlobalMaterialLocalizations.delegates`) | All | BSD-3-Clause | `pub.dev/packages/material_ui` (2026-12-04) |
 | `cupertino_ui` | `^1.0.0` | Decoupled Cupertino primitives (iOS scroll/dialogs) | All | BSD-3-Clause | `pub.dev/packages/cupertino_ui` (2026-12-04) |
+| `lucide_icons_flutter` | `^4.0.5` | Open-licensed editorial stroke icon font (`lib/` free of `material.dart`) | Win, And, iOS, Web | MIT / ISC | `pub.dev/packages/lucide_icons_flutter` (2026-12-04) |
 
 > **Rule A3 Note:** `package:flutter/material.dart` and `package:flutter/cupertino.dart` are deprecated in Flutter 3.50 and strictly forbidden across Lumestead.
 

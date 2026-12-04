@@ -26,8 +26,8 @@ Every interactive component explicitly models and renders all seven states:
 | **Context Menus** | `LumesteadContextMenu` | Right-click (desktop) / long-press (touch) menu for photo/album actions (Open, Favourite, Add to Album, Rename, Details, Delete). |
 | **Dialogs** | `LumesteadDialog` | Centered editorial modal with explicit action hierarchy and destructive confirmation support. |
 | **Bottom Sheets** | `LumesteadSheet` | Adaptive modal: bottom sheet on compact viewports, anchored dialog/drawer on expanded desktop. |
-| **Navigation** | `LumesteadAppShell` | Adaptive shell switching cleanly between persistent desktop sidebar (`>= 1024`), tablet rail (`600–1023`), and mobile bottom navigation (`< 600`). |
-| **Media Cards** | `LumesteadMediaTile` | Zero-jank photo/video tile supporting uniform aspect-ratio or masonry layout, hover quick-actions, multi-select checkmark, video duration pill, and fade-in image reveal. |
+| **Navigation** | `LumesteadAppShell` | Adaptive shell switching cleanly between persistent desktop sidebar (`>= 1024`, quiet friendly-name switcher + status dot), tablet rail (`600–1023`), and single-row compact top bar + bottom navigation (`< 600`). |
+| **Media Cards** | `LumesteadMediaTile` | Zero-jank photo/video tile (`4 px` corners) with display-size decoding, quiet top-right favourite mark (`48 dp` target, hover disc), hover metadata whisper & center play badge on clips, multi-select checkmark, and crisp duration pill. |
 | **Album Cards** | `LumesteadAlbumCard` | Cover artwork with subtle border, item count, smart-album badge, and clean typography. |
 | **Skeletons** | `LumesteadSkeleton` | Tokenized shimmer placeholders for grids, timelines, and inspector panels. |
 | **Toasts** | `LumesteadToastHost` | Non-intrusive bottom-right (desktop) / top-floating (mobile) status notifications with optional Undo/Retry action. |

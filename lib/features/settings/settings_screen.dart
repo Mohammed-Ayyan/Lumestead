@@ -18,7 +18,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _stripLocationExif = true;
   bool _commitRepoThumbs = false;
 
   @override
@@ -30,6 +29,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final activeRepo = ref.watch(activeRepositoryProvider);
     final capabilities = ref.watch(storageProvider).capabilities;
     final simState = ref.watch(simulatedLibraryStateProvider);
+    final stripLocationExif = ref.watch(stripLocationExifProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return SingleChildScrollView(
@@ -40,7 +40,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Settings', style: theme.typography.displayHero),
+              Text('Settings', style: theme.typography.headlineLarge),
               const SizedBox(height: 4),
               Text(
                 '${AppConfig.appName} · ${AppConfig.tagline}',
@@ -62,6 +62,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   _SettingsTile(
+                    title: 'Setup & Storage Limits Guide',
+                    subtitle: 'Review repository privacy gates, Device Flow connection, and 100 MiB Git boundaries.',
+                    trailing: LumesteadButton(
+                      label: 'Open setup',
+                      variant: LumesteadButtonVariant.secondary,
+                      onPressed: () => context.go('/onboarding'),
+                    ),
+                  ),
+                  _SettingsTile(
                     title: 'Storage Provider',
                     subtitle: capabilities.isReadOnlyPreview
                         ? '${capabilities.providerLabel} · Read-only preview mode'
@@ -71,13 +80,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'Strip GPS Location EXIF on Upload',
                     subtitle: 'Recommended on by default to prevent accidental location disclosure.',
                     trailing: LumesteadButton(
-                      label: _stripLocationExif ? 'Enabled' : 'Disabled',
-                      variant: _stripLocationExif
+                      label: stripLocationExif ? 'Enabled' : 'Disabled',
+                      variant: stripLocationExif
                           ? LumesteadButtonVariant.primary
                           : LumesteadButtonVariant.secondary,
-                      onPressed: () => setState(
-                        () => _stripLocationExif = !_stripLocationExif,
-                      ),
+                      onPressed: () =>
+                          ref.read(stripLocationExifProvider.notifier).toggle(),
                     ),
                   ),
                   _SettingsTile(
