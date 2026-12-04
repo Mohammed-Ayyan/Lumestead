@@ -990,6 +990,10 @@ class GitHubStorageProvider implements StorageProvider {
       if (patchResp.statusCode >= 200 && patchResp.statusCode < 300) {
         return;
       }
+      if (patchResp.statusCode == 422 &&
+          patchResp.bodyText.toLowerCase().contains('protected')) {
+        throw GitHubStorageException(422, patchResp.bodyText);
+      }
       if (patchResp.statusCode == 409 || patchResp.statusCode == 422) {
         continue; // Refetch head, merge LWW intent, and retry
       }
@@ -1071,9 +1075,13 @@ class GitHubStorageProvider implements StorageProvider {
 
       if (resp.statusCode == 403 || resp.statusCode == 429) {
         final retryAfter = int.tryParse(resp.headers['retry-after'] ?? '');
+        final isSecondaryRateLimit =
+            resp.statusCode == 403 &&
+            resp.bodyText.toLowerCase().contains('secondary rate limit');
         if (attempt < rateLimitPolicy.maxAttempts - 1 &&
             (retryAfter != null ||
                 rlRemaining == 0 ||
+                isSecondaryRateLimit ||
                 resp.statusCode == 429)) {
           final wait = rateLimitPolicy.computeDelay(
             attempt: attempt,

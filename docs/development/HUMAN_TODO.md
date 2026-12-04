@@ -1,0 +1,27 @@
+# Lumestead — Human-Required Actions (`HUMAN_TODO.md`)
+
+> Updated overnight during Phase 3 (`phase-3` branch). Every item below requires real browser login/consent, GitHub App permissions, hardware signing, or interactive credentials that automation must never attempt.
+
+1. **Register the Phase 3 Management GitHub App (`Contents: write`, `Metadata: read`)**
+   - Command: `node tools/setup_github_app.mjs --mode management`
+   - Post-manifest steps at the printed `https://github.com/settings/apps/<slug>` URL:
+     - Tick **Enable Device Flow** and save changes.
+     - Verify **Expire user authorization tokens** is enabled.
+   - Install it only on `lumestead-test-private` and `lumestead-test-public` via `https://github.com/apps/<slug>/installations/new`.
+   - Note: writes `LUMESTEAD_MANAGEMENT_CLIENT_ID` & `LUMESTEAD_MANAGEMENT_APP_SLUG` into `.env.local` and `env/flutter.local.json` (plus `env/flutter.official.json` when publishing official releases).
+
+2. **Acquire a fresh Read-Only + Management User Token (`ghu_...`) for `LUMESTEAD_LIVE=1` tests**
+   - Prior `.env.local` read-only user token returned HTTP `401` (`doctor.mjs`); management write token also requires interactive Device Flow consent.
+   - Read-only command: `.\tools\bootstrap.ps1 get-user-token` (authorize at `https://github.com/login/device`).
+   - Management command: `node tools/get_user_token.mjs --mode management` (writes `LUMESTEAD_MANAGEMENT_LIVE_USER_TOKEN` cleanly to `.env.local` without printing secrets).
+
+3. **Run the Live Phase 3 Throwaway-Branch Integration Suite (`LUMESTEAD_LIVE=1`)**
+   - Command: `.\tools\bootstrap.ps1 live-test`
+   - Tests upload, SHA-1 dedup, rename/move, delete, undo, `.lumestead/` album sync, and concurrent-push conflict strictly on a temporary `test/run-<id>` branch inside `lumestead-test-private` (never touches `main`).
+
+4. **Verify Empirical Refresh-Without-Secret & Windows Reboot Persistence**
+   - Interactive Device Flow sign-in inside `lumestead.exe` / `get_user_token.mjs` logs whether `grant_type=refresh_token` succeeds without `client_secret`, plus test quit/relaunch/reboot credential restoration.
+
+5. **Clean Windows VM Install, Inno Setup `.exe`, Second-Account Install, and Release Signing**
+   - Install Inno Setup 6 (`ISCC.exe`) and run `.\tools\build_release.ps1` if producing `.exe` installer alongside `.zip`.
+   - Open-source licence choice (`Apache-2.0` app / `AGPL-3.0` web proxy), Apple/Android release signing, and legal trademark clearance remain human-owned (`Rule A8`).
