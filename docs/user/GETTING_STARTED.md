@@ -19,8 +19,19 @@ Lumestead stores zero copies of your photos on Lumestead servers. Everything liv
 2. Don't have a photo repository yet? Click **Create a private repository for photos** inside Lumestead—GitHub opens pre-filled with **Private** selected so your memories stay private.
 3. Return to Lumestead; it detects your allowed repository automatically.
 
-## Step 4 — Browse & Manage Access Anytime
+## Step 4 — Enable Editing (Optional — Installed Apps Only)
 
-- Your sign-in stays saved inside Windows Credential Manager so relaunching or restarting your PC opens straight into your library.
-- You can inspect or revoke Lumestead's repository access anytime at [github.com/settings/installations](https://github.com/settings/installations).
-- To completely sign out and clear local cache from this device, go to **Settings → Disconnect**.
+By default Lumestead connects with **read-only** permission so browsing cannot touch your files. When you want to upload photos, rename or move files, curate albums, or delete items:
+
+1. Open **Settings → Editing & Repository Writes** and click **Enable editing**.
+2. Sign in to the separate **Lumestead Management** GitHub App (grants only repository **Contents: write** + **Metadata: read**).
+3. To return to read-only browsing at any time without losing your signed-in library, click **Disable editing** in Settings.
+
+> **Note:** The hosted web preview stays strictly read-only. Install the Windows, Android, or iOS app to enable uploads and repository edits.
+
+## Step 5 — Search, Upload & Safety Defaults
+
+- **Upload safety:** JPEG GPS location tags are stripped losslessly on upload by default (image quality and camera tags stay untouched; non-JPEG files leave metadata unchanged with a notice). Commits are automatically batched (`<= 25` files and `<= 50 MiB` per commit), duplicate Git blob SHA-1 files are skipped automatically, and files `>= 100 MiB` are blocked per GitHub limits.
+- **Search syntax:** Search filenames, folders, camera models, lenses, albums, and dates—e.g. `kyoto camera:fuji lens:35mm year:2026 fav:yes after:2026-01-01`.
+- **Mass-delete & Undo:** Large deletions require typing `DELETE` before committing, and deleting shows an **Undo** action that restores deleted files in a new forward commit without rewriting Git history.
+- **Disconnect anytime:** Revoke app access at [github.com/settings/installations](https://github.com/settings/installations) or clear local cache in **Settings → Disconnect**.

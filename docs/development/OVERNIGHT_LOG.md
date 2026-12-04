@@ -42,3 +42,9 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`75 passed, 5 skipped`).
 - **Blocked:** None.
 - **Next:** Milestones 7 & 8 — Remove any remaining mock/placeholder paths, update `docs/user/*`, verify Phase 3 UI across mobile/tablet/desktop viewports + accessibility + token compliance.
+
+### Milestones 7 & 8 — Mock Hygiene, User Docs, Accessibility & Viewport Verification (2026-12-05T03:11:30+05:30)
+- **Done:** Audited `lib/` for mock/placeholder/TODO remnants (`no_mock_data_test` + pattern scan clean). Updated `docs/user/GETTING_STARTED.md`, `docs/user/FAQ.md`, and `docs/user/TROUBLESHOOTING.md` with plain-English instructions for Management Mode, lossless JPEG GPS stripping, upload commit limits, search syntax, mass-delete safeguards, and forward-commit Undo. Added `test/widget/phase3_management_ui_test.dart` verifying Settings Management Mode at `390x844`, `768x1024`, and `1280x800` (tap targets + labelled targets + zero overflow), `Disable editing` preserving read-only browsing, Upload Sheet layout, typed `DELETE` mass-delete safeguard, and Undo toast restore.
+- **Verified:** `flutter analyze --fatal-infos` (0 issues), `test/widget/phase3_management_ui_test.dart` (5/5).
+- **Blocked:** None.
+- **Next:** Milestone 9 — Opt-in live write test suite (`test/live/github_live_write_test.dart`), `docs/development/STATUS.md` & `HUMAN_TODO.md` update, Chrome smoke check, and final `phase-3` verification & commit.
