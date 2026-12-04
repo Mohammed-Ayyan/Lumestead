@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,6 +36,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  bool _benchStarted = false;
+  String? _benchSummary;
+  final List<double> _frameTimingsMs = [];
+  final List<double> _frameDeltasMs = [];
+  Duration? _lastFrameTs;
 
   @override
   void initState() {
@@ -48,6 +54,63 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _searchFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _maybeStart20kBenchmark(int itemCount) {
+    if (!AppConfig.benchmark20kMode || _benchStarted || itemCount < 20000) {
+      return;
+    }
+    _benchStarted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_scrollController.hasClients) return;
+      void onTimings(List<FrameTiming> timings) {
+        for (final t in timings) {
+          _frameTimingsMs.add(t.totalSpan.inMicroseconds / 1000.0);
+        }
+      }
+
+      var recording = true;
+      SchedulerBinding.instance.addTimingsCallback(onTimings);
+      SchedulerBinding.instance.addPersistentFrameCallback((ts) {
+        if (!recording) return;
+        if (_lastFrameTs != null) {
+          final delta = (ts - _lastFrameTs!).inMicroseconds / 1000.0;
+          if (delta > 0 && delta < 500) {
+            _frameDeltasMs.add(delta);
+          }
+        }
+        _lastFrameTs = ts;
+      });
+
+      final target = (_scrollController.position.maxScrollExtent * 0.25).clamp(
+        4000.0,
+        24000.0,
+      );
+      await _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 3500),
+        curve: Curves.linear,
+      );
+      recording = false;
+      SchedulerBinding.instance.removeTimingsCallback(onTimings);
+
+      final samples = List<double>.from(
+        _frameTimingsMs.isNotEmpty ? _frameTimingsMs : _frameDeltasMs,
+      )..sort();
+      if (samples.isEmpty || !mounted) return;
+      double pct(double p) =>
+          samples[((samples.length - 1) * p).round().clamp(
+            0,
+            samples.length - 1,
+          )];
+      final summary =
+          '20K_BENCH source=${_frameTimingsMs.isNotEmpty ? 'FrameTiming' : 'FrameDelta'} '
+          'frames=${samples.length} p50=${pct(0.50).toStringAsFixed(2)}ms '
+          'p95=${pct(0.95).toStringAsFixed(2)}ms p99=${pct(0.99).toStringAsFixed(2)}ms '
+          'max=${samples.last.toStringAsFixed(2)}ms';
+      debugPrint('[PIXORA_BENCH_20K] $summary');
+      setState(() => _benchSummary = summary);
+    });
   }
 
   @override
@@ -101,6 +164,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         final heading = widget.favoritesOnlyView
             ? 'Favourites'
             : (widget.timelineMode ? 'Timeline' : 'All Memories');
+
+        _maybeStart20kBenchmark(items.length);
 
         return CallbackShortcuts(
           bindings: {
@@ -217,6 +282,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     const SliverToBoxAdapter(child: SizedBox(height: 96)),
                   ],
                 ),
+                if (_benchSummary != null)
+                  Positioned(
+                    top: PixoraSpacing.sm,
+                    right: PixoraSpacing.md,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PixoraSpacing.sm,
+                        vertical: PixoraSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colors.surfaceRaised,
+                        borderRadius: PixoraRadius.smAll,
+                        border: Border.all(color: theme.colors.accentPrimary),
+                      ),
+                      child: Text(
+                        _benchSummary!,
+                        style: theme.typography.caption,
+                      ),
+                    ),
+                  ),
                 if (selectedIds.isNotEmpty)
                   Positioned(
                     left: PixoraSpacing.md,

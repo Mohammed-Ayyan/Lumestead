@@ -32,6 +32,11 @@ class AppConfig {
     defaultValue: false,
   );
 
+  static const bool benchmark20kMode = bool.fromEnvironment(
+    'PIXORA_BENCHMARK_20K',
+    defaultValue: false,
+  );
+
   static const int maxUploadFileBytes = 100 * 1024 * 1024; // 100 MiB Git limit
   static const int warnUploadFileBytes = 50 * 1024 * 1024; // 50 MiB Git warning
   static const int massDeleteConfirmThreshold = 25;

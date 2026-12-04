@@ -18,6 +18,7 @@ enum MediaFilterType { all, photos, videos, favorites }
 final storageProvider = Provider<StorageProvider>((ref) {
   return FakeStorageProvider(
     readOnlyPreview: AppConfig.isHostedPreviewMode && kIsWeb,
+    benchmark20k: AppConfig.benchmark20kMode,
   );
 });
 

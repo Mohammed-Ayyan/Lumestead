@@ -119,6 +119,9 @@ def main() -> int:
     CAT_PATH.write_text(json.dumps(catalog, indent=2), encoding="utf-8")
 
     lic_text = LIC_PATH.read_text(encoding="utf-8")
+    marker = "## Video Clips"
+    if marker in lic_text:
+        lic_text = lic_text.split(marker, 1)[0].rstrip() + "\n\n" + marker + "\n\n| File | Title | Dimensions | Licence | Author | Source |\n| --- | --- | --- | --- | --- | --- |\n"
     for v in videos:
         lic_text += (
             f"| `{v['fileName']}` | {v['title']} | {v['width']}x{v['height']} | "

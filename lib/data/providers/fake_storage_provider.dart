@@ -14,9 +14,13 @@ import 'storage_provider.dart';
 /// Swapped cleanly for `GitHubStorageProvider` in Phase 2 without modifying UI
 /// or view-models.
 class FakeStorageProvider implements StorageProvider {
-  FakeStorageProvider({this.readOnlyPreview = false});
+  FakeStorageProvider({
+    this.readOnlyPreview = false,
+    this.benchmark20k = false,
+  });
 
   final bool readOnlyPreview;
+  final bool benchmark20k;
 
   final List<RepositoryDescriptor> _repos = const [
     RepositoryDescriptor(
@@ -131,7 +135,35 @@ class FakeStorageProvider implements StorageProvider {
 
     allItems.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
 
-    final primaryItems = List<MediaItem>.from(allItems);
+    final List<MediaItem> primaryItems;
+    if (benchmark20k && allItems.isNotEmpty) {
+      final base = List<MediaItem>.from(allItems);
+      primaryItems = List<MediaItem>.generate(20000, (idx) {
+        final tpl = base[idx % base.length];
+        return MediaItem(
+          id: 'bench-$idx',
+          blobSha: idx.toRadixString(16).padLeft(40, '0'),
+          path: 'photos/${2020 + (idx % 7)}/bench_${idx}_${tpl.fileName}',
+          fileName: 'bench_${idx}_${tpl.fileName}',
+          title: '${tpl.title} #$idx',
+          mediaType: tpl.mediaType,
+          width: tpl.width,
+          height: tpl.height,
+          sizeBytes: tpl.sizeBytes,
+          capturedAt: tpl.capturedAt.subtract(Duration(hours: idx)),
+          durationMs: tpl.durationMs,
+          codec: tpl.codec,
+          exif: tpl.exif,
+          isFavorite: idx % 10 == 0,
+          bundledAssetPath: tpl.bundledAssetPath,
+          bundledPosterAssetPath: tpl.bundledPosterAssetPath,
+          license: tpl.license,
+          author: tpl.author,
+        );
+      });
+    } else {
+      primaryItems = List<MediaItem>.from(allItems);
+    }
     final secondaryItems = allItems.take(16).toList();
 
     _repoItems[_repos[0].id] = primaryItems;
