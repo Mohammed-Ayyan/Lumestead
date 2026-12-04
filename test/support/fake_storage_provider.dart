@@ -294,6 +294,12 @@ class FakeStorageProvider implements StorageProvider {
   }
 
   @override
+  Future<({Uri uri, Map<String, String> headers})?> resolveVideoPlaybackSource({
+    required RepositoryDescriptor repo,
+    required MediaItem item,
+  }) async => null;
+
+  @override
   Future<Album> createAlbum({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,

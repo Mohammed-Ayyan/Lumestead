@@ -21,6 +21,8 @@ import '../platform/media_decoder/media_decoder.dart';
 import '../platform/media_decoder/pure_dart_media_decoder.dart';
 import '../platform/secure_storage/flutter_secure_storage_adapter.dart';
 import '../platform/secure_storage/secure_storage_adapter.dart';
+import '../platform/video_engine/media_kit_video_engine.dart';
+import '../platform/video_engine/video_player_engine.dart';
 
 enum GalleryLayoutMode { uniform, justified }
 
@@ -693,6 +695,10 @@ final fileTransferAdapterProvider = Provider<FileTransferAdapter>((ref) {
 final mediaDecoderProvider = Provider<MediaDecoderAdapter>((ref) {
   return const PureDartMediaDecoder();
 });
+
+final videoPlayerEngineFactoryProvider = Provider<VideoPlayerEngine Function()>(
+  (ref) => MediaKitVideoEngine.new,
+);
 
 class BrightnessNotifier extends Notifier<Brightness> {
   @override

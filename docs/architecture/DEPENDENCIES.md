@@ -38,6 +38,9 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | `file_selector` | `^1.1.0` | Native/web file picker & save-as location dialogs | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/file_selector` (2026-12-05) |
 | `share_plus` | `^13.3.1` | OS native share sheet for photos & videos | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/share_plus` (2026-12-05) |
 | `desktop_drop` | `^0.8.4` | Drag-and-drop file ingestion target across desktop & mobile | Win, And, iOS, Web | MIT | `pub.dev/packages/desktop_drop` (2026-12-05) |
+| `media_kit` | `^1.2.6` | Cross-platform video/audio player core (`ADR-005`) | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit` (2026-12-05) |
+| `media_kit_video` | `^2.0.1` | Hardware-accelerated `Video` & `VideoController` rendering | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit_video` (2026-12-05) |
+| `media_kit_libs_video` | `^1.0.7` | Native libmpv/FFmpeg video runtime binaries | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit_libs_video` (2026-12-05) |
 
 ## 3. GitHub API Limits & Policies Verified (`docs.github.com`, 2026-12-04)
 

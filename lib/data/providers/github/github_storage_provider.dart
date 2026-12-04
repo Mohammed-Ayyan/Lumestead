@@ -713,6 +713,47 @@ class GitHubStorageProvider implements StorageProvider {
     return rawBytes;
   }
 
+  @override
+  Future<({Uri uri, Map<String, String> headers})?> resolveVideoPlaybackSource({
+    required RepositoryDescriptor repo,
+    required MediaItem item,
+  }) async {
+    final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
+    if (readOnlyPreview && cleanBroker.isNotEmpty) {
+      return (
+        uri: Uri.parse(
+          '$cleanBroker/api/media/${repo.owner}/${repo.name}/${item.blobSha}',
+        ),
+        headers: const <String, String>{},
+      );
+    }
+    final token = await _tokenProvider();
+    if (token == null || token.isEmpty) return null;
+    final uri = Uri.parse(
+      'https://api.github.com/repos/${repo.owner}/${repo.name}/git/blobs/${item.blobSha}',
+    );
+    // Probe 1-byte HTTP Range support cleanly before streaming.
+    final probe = await _transport.send(
+      method: 'GET',
+      url: uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/vnd.github.raw+json',
+        'Range': 'bytes=0-0',
+      },
+    );
+    if (probe.statusCode == 206 || probe.statusCode == 200) {
+      return (
+        uri: uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/vnd.github.raw+json',
+        },
+      );
+    }
+    return null;
+  }
+
   void _enrichSnapshotItem(
     String blobSha, {
     int? width,

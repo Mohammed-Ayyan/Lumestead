@@ -15,6 +15,7 @@ import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
+import '../../platform/video_engine/video_player_engine.dart';
 import '../library/media_actions_helper.dart';
 
 class ViewerScreen extends ConsumerStatefulWidget {
@@ -31,11 +32,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   late String _currentId;
   bool _showInspector = false;
   bool _chromeVisible = true;
-  bool _videoPlaying = false;
+  bool _videoFullscreen = false;
   bool _videoMuted = true;
-  double _videoElapsedSec = 0;
-  Timer? _playTimer;
+  double _videoSpeed = 1.0;
+  VideoPlayerEngine? _videoEngine;
+  String? _loadedVideoId;
   final Set<String> _enrichedIds = {};
+
+  static const List<double> _speedOptions = [0.5, 1.0, 1.5, 2.0];
 
   @override
   void initState() {
@@ -45,36 +49,94 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   @override
   void dispose() {
-    _playTimer?.cancel();
+    final engine = _videoEngine;
+    _videoEngine = null;
+    if (engine != null) {
+      unawaited(engine.dispose());
+    }
     _zoomController.dispose();
     super.dispose();
   }
 
   void _stopPlayback() {
-    _playTimer?.cancel();
-    _playTimer = null;
-    _videoPlaying = false;
-    _videoElapsedSec = 0;
+    final engine = _videoEngine;
+    _videoEngine = null;
+    _loadedVideoId = null;
+    _videoFullscreen = false;
+    if (engine != null) {
+      unawaited(engine.dispose());
+    }
   }
 
-  void _togglePlayback(MediaItem item) {
-    final total = (item.durationMs ?? 7000) / 1000.0;
-    if (_videoPlaying) {
-      _playTimer?.cancel();
-      _playTimer = null;
-      setState(() => _videoPlaying = false);
-      return;
+  void _ensureVideoEngine(RepositoryDescriptor repo, MediaItem item) {
+    if (!item.isVideo) return;
+    if (_loadedVideoId == item.id && _videoEngine != null) return;
+
+    final prev = _videoEngine;
+    if (prev != null) {
+      unawaited(prev.dispose());
     }
-    setState(() => _videoPlaying = true);
-    _playTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (!mounted) return;
-      setState(() {
-        _videoElapsedSec += 0.1;
-        if (_videoElapsedSec >= total) {
-          _videoElapsedSec = 0;
+    final engine = ref.read(videoPlayerEngineFactoryProvider)();
+    _videoEngine = engine;
+    _loadedVideoId = item.id;
+    _videoSpeed = 1.0;
+
+    unawaited(() async {
+      await engine.setMuted(_videoMuted);
+      await engine.setSpeed(_videoSpeed);
+      final storage = ref.read(storageProvider);
+      try {
+        final remoteSrc = await storage.resolveVideoPlaybackSource(
+          repo: repo,
+          item: item,
+        );
+        if (!mounted || _loadedVideoId != item.id) return;
+        if (remoteSrc != null) {
+          await engine.openSource(
+            uri: remoteSrc.uri.toString(),
+            headers: remoteSrc.headers,
+            codecHint: item.codec ?? item.fileName.split('.').last,
+          );
+          return;
         }
-      });
-    });
+        final bytes = await storage.fetchMediaBytes(repo: repo, item: item);
+        if (!mounted || _loadedVideoId != item.id) return;
+        await engine.openBytes(
+          bytes: bytes,
+          codecHint: item.codec ?? item.fileName.split('.').last,
+        );
+      } catch (e) {
+        if (!mounted || _loadedVideoId != item.id) return;
+        engine.state.value = engine.state.value.copyWith(
+          status: VideoPlaybackStatus.unsupported,
+          errorMessage:
+              'Could not stream ${item.codec ?? 'video'}: $e. Download the original file to watch offline.',
+        );
+      }
+    }());
+  }
+
+  void _togglePlayback() {
+    final engine = _videoEngine;
+    if (engine == null) return;
+    if (engine.state.value.status == VideoPlaybackStatus.playing) {
+      unawaited(engine.pause());
+    } else {
+      unawaited(engine.play());
+    }
+  }
+
+  void _cycleSpeed() {
+    final idx = _speedOptions.indexOf(_videoSpeed);
+    final next = _speedOptions[(idx + 1) % _speedOptions.length];
+    setState(() => _videoSpeed = next);
+    unawaited(_videoEngine?.setSpeed(next));
+  }
+
+  void _toggleMute() {
+    final nextMuted = !_videoMuted;
+    setState(() => _videoMuted = nextMuted);
+    unawaited(_videoEngine?.setMuted(nextMuted));
   }
 
   void _resetZoom() {
@@ -118,14 +180,26 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     final item = currentIndex == -1 ? items.first : items[currentIndex];
     final hasPrev = currentIndex > 0;
     final hasNext = currentIndex >= 0 && currentIndex < items.length - 1;
+    if (item.isVideo) {
+      _ensureVideoEngine(snapshot.repository, item);
+    }
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () => context.pop(),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_videoFullscreen) {
+            setState(() => _videoFullscreen = false);
+          } else {
+            context.pop();
+          }
+        },
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _stepItem(items, -1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             _stepItem(items, 1),
+        const SingleActivator(LogicalKeyboardKey.space): () {
+          if (item.isVideo) _togglePlayback();
+        },
         const SingleActivator(LogicalKeyboardKey.keyI): () {
           if (theme.isCompact) {
             _openCompactInspector(context, item);
@@ -146,7 +220,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           child: SafeArea(
             child: Column(
               children: [
-                if (_chromeVisible || _showInspector)
+                if (!_videoFullscreen && (_chromeVisible || _showInspector))
                   _ViewerTopBar(
                     item: item,
                     indexLabel: '${currentIndex + 1} / ${items.length}',
@@ -297,9 +371,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                     ],
                   ),
                 ),
-                if (_chromeVisible && item.isVideo)
+                if ((_chromeVisible || _videoFullscreen) && item.isVideo)
                   _buildVideoControlBar(context, item),
-                if (_chromeVisible && !theme.isCompact)
+                if (!_videoFullscreen && _chromeVisible && !theme.isCompact)
                   _FilmstripBar(
                     repo: snapshot.repository,
                     items: items,
@@ -357,61 +431,133 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       );
     }
 
+    final engine = _videoEngine;
     return Padding(
       padding: EdgeInsets.all(
-        theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg,
+        _videoFullscreen
+            ? 0
+            : (theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
+        constraints: BoxConstraints(
+          maxWidth: _videoFullscreen ? double.infinity : 880,
+        ),
         child: ClipRRect(
-          borderRadius: LumesteadRadius.mdAll,
+          borderRadius: _videoFullscreen
+              ? BorderRadius.zero
+              : LumesteadRadius.mdAll,
           child: AspectRatio(
             aspectRatio: item.aspectRatio > 0 ? item.aspectRatio : 16 / 9,
             child: Container(
               color: colors.surfaceRaised,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LumesteadIcons.film,
-                        size: LumesteadSizes.iconXl,
-                        color: colors.textSecondary,
-                      ),
-                      const SizedBox(height: LumesteadSpacing.sm),
-                      Text(
-                        '${item.fileName} (${item.codec ?? ext})',
-                        style: theme.typography.labelMedium,
-                      ),
-                    ],
-                  ),
-                  Positioned(
-                    bottom: LumesteadSpacing.md,
-                    child: Container(
-                      padding: const EdgeInsets.all(LumesteadSpacing.xs),
-                      decoration: BoxDecoration(
-                        color: colors.overlaySurface,
-                        borderRadius: LumesteadRadius.pillAll,
-                        border: Border.all(
-                          color: colors.overlayInk.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: LumesteadIconButton(
-                        icon: _videoPlaying
-                            ? LumesteadIcons.pause
-                            : LumesteadIcons.play,
-                        tooltip: _videoPlaying
-                            ? 'Pause clip preview'
-                            : 'Play clip (${item.codec ?? 'H.264 / MP4'})',
-                        variant: LumesteadIconButtonVariant.overlay,
-                        onPressed: () => _togglePlayback(item),
-                      ),
+              child: engine == null
+                  ? const SizedBox.shrink()
+                  : ValueListenableBuilder<VideoPlaybackState>(
+                      valueListenable: engine.state,
+                      builder: (context, vState, _) {
+                        if (vState.status == VideoPlaybackStatus.unsupported ||
+                            vState.status == VideoPlaybackStatus.error) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(
+                                LumesteadSpacing.lg,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LumesteadIcons.film,
+                                    size: LumesteadSizes.iconXl,
+                                    color: colors.textSecondary,
+                                  ),
+                                  const SizedBox(height: LumesteadSpacing.sm),
+                                  Text(
+                                    '${item.fileName} (${item.codec ?? ext})',
+                                    style: theme.typography.titleMedium,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: LumesteadSpacing.xs),
+                                  Text(
+                                    vState.errorMessage ??
+                                        'This video codec (${item.codec ?? ext}) is not supported for inline playback here.',
+                                    style: theme.typography.caption,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: LumesteadSpacing.md),
+                                  LumesteadButton(
+                                    label: 'Download original',
+                                    leadingIcon: LumesteadIcons.download,
+                                    variant: LumesteadButtonVariant.secondary,
+                                    onPressed: () =>
+                                        MediaActionsHelper.downloadItems(
+                                          context,
+                                          ref,
+                                          [item],
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        final isPlaying =
+                            vState.status == VideoPlaybackStatus.playing;
+                        return Stack(
+                          fit: StackFit.expand,
+                          alignment: Alignment.center,
+                          children: [
+                            engine.buildSurface(fit: BoxFit.contain),
+                            if (vState.status == VideoPlaybackStatus.loading)
+                              Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: LumesteadSpacing.md,
+                                    vertical: LumesteadSpacing.xs,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.overlaySurface,
+                                    borderRadius: LumesteadRadius.pillAll,
+                                  ),
+                                  child: Text(
+                                    'Loading ${item.codec ?? ext}…',
+                                    style: theme.typography.caption.copyWith(
+                                      color: colors.overlayInk,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            Positioned(
+                              bottom: LumesteadSpacing.md,
+                              child: Container(
+                                padding: const EdgeInsets.all(
+                                  LumesteadSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.overlaySurface,
+                                  borderRadius: LumesteadRadius.pillAll,
+                                  border: Border.all(
+                                    color: colors.overlayInk.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                  ),
+                                ),
+                                child: LumesteadIconButton(
+                                  icon: isPlaying
+                                      ? LumesteadIcons.pause
+                                      : LumesteadIcons.play,
+                                  tooltip: isPlaying
+                                      ? 'Pause clip preview'
+                                      : 'Play clip (${item.codec ?? 'H.264 / MP4'})',
+                                  variant: LumesteadIconButtonVariant.overlay,
+                                  onPressed: _togglePlayback,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -422,111 +568,143 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   Widget _buildVideoControlBar(BuildContext context, MediaItem item) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final totalSec = ((item.durationMs ?? 7000) / 1000.0).clamp(1.0, 3600.0);
-    final elapsedClamped = _videoElapsedSec.clamp(0.0, totalSec);
-    final progress = elapsedClamped / totalSec;
+    final engine = _videoEngine;
+    if (engine == null) return const SizedBox.shrink();
 
-    String formatSec(double s) {
-      final sec = s.round();
+    String formatDuration(Duration d) {
+      final sec = d.inSeconds.clamp(0, 86400);
       final m = sec ~/ 60;
       final r = sec % 60;
       return '$m:${r.toString().padLeft(2, '0')}';
     }
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg,
-        0,
-        theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg,
-        LumesteadSpacing.xs,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: LumesteadSpacing.sm,
-            vertical: LumesteadSpacing.xxs,
-          ),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: LumesteadRadius.mdAll,
-            border: Border.all(color: colors.hairline),
-          ),
-          child: Row(
-            children: [
-              LumesteadIconButton(
-                icon: _videoPlaying
-                    ? LumesteadIcons.pause
-                    : LumesteadIcons.play,
-                tooltip: _videoPlaying ? 'Pause' : 'Play preview',
-                onPressed: () => _togglePlayback(item),
-              ),
-              const SizedBox(width: LumesteadSpacing.xs),
-              Text(
-                '${formatSec(elapsedClamped)} / ${item.durationFormatted}',
-                style: theme.typography.caption,
-              ),
-              const SizedBox(width: LumesteadSpacing.sm),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    void seekAt(Offset localPos) {
-                      final ratio = (localPos.dx / constraints.maxWidth).clamp(
-                        0.0,
-                        1.0,
-                      );
-                      setState(() => _videoElapsedSec = ratio * totalSec);
-                    }
+    return ValueListenableBuilder<VideoPlaybackState>(
+      valueListenable: engine.state,
+      builder: (context, vState, _) {
+        final isPlaying = vState.status == VideoPlaybackStatus.playing;
+        final totalDur = vState.duration > Duration.zero
+            ? vState.duration
+            : Duration(milliseconds: item.durationMs ?? 7000);
+        final totalMs = totalDur.inMilliseconds.clamp(1, 86400000);
+        final posMs = vState.position.inMilliseconds.clamp(0, totalMs);
+        final progress = posMs / totalMs;
+        final resW = vState.width > 0 ? vState.width : item.width;
+        final resH = vState.height > 0 ? vState.height : item.height;
 
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => seekAt(d.localPosition),
-                      onHorizontalDragUpdate: (d) => seekAt(d.localPosition),
-                      child: SizedBox(
-                        height: LumesteadSizes.minTouchTarget,
-                        child: Center(
-                          child: Container(
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: colors.surfaceRaised,
-                              borderRadius: LumesteadRadius.pillAll,
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg,
+            0,
+            theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg,
+            LumesteadSpacing.xs,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 880),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xxs,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: LumesteadRadius.mdAll,
+                border: Border.all(color: colors.hairline),
+              ),
+              child: Row(
+                children: [
+                  LumesteadIconButton(
+                    icon: isPlaying
+                        ? LumesteadIcons.pause
+                        : LumesteadIcons.play,
+                    tooltip: isPlaying ? 'Pause' : 'Play preview',
+                    onPressed: _togglePlayback,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.xs),
+                  Text(
+                    '${formatDuration(Duration(milliseconds: posMs))} / ${formatDuration(totalDur)}',
+                    style: theme.typography.caption,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.sm),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        void seekAt(Offset localPos) {
+                          final ratio = (localPos.dx / constraints.maxWidth)
+                              .clamp(0.0, 1.0);
+                          unawaited(
+                            engine.seek(
+                              Duration(milliseconds: (ratio * totalMs).round()),
                             ),
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: progress.clamp(0.02, 1.0),
+                          );
+                        }
+
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) => seekAt(d.localPosition),
+                          onHorizontalDragUpdate: (d) =>
+                              seekAt(d.localPosition),
+                          child: SizedBox(
+                            height: LumesteadSizes.minTouchTarget,
+                            child: Center(
                               child: Container(
+                                height: 4,
                                 decoration: BoxDecoration(
-                                  color: colors.accentPrimary,
+                                  color: colors.surfaceRaised,
                                   borderRadius: LumesteadRadius.pillAll,
+                                ),
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: progress.clamp(0.02, 1.0),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: colors.accentPrimary,
+                                      borderRadius: LumesteadRadius.pillAll,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: LumesteadSpacing.xs),
+                  if (!theme.isCompact) ...[
+                    Text(
+                      '${item.codec ?? 'H.264'} · $resW×$resH',
+                      style: theme.typography.caption,
+                    ),
+                    const SizedBox(width: LumesteadSpacing.xs),
+                  ],
+                  LumesteadButton(
+                    label: '${_videoSpeed == 1.0 ? '1' : _videoSpeed}×',
+                    variant: LumesteadButtonVariant.ghost,
+                    onPressed: _cycleSpeed,
+                  ),
+                  LumesteadIconButton(
+                    icon: _videoMuted
+                        ? LumesteadIcons.volumeMuted
+                        : LumesteadIcons.volume,
+                    tooltip: _videoMuted ? 'Unmute audio' : 'Mute audio',
+                    onPressed: _toggleMute,
+                  ),
+                  LumesteadIconButton(
+                    icon: _videoFullscreen
+                        ? LumesteadIcons.fullscreenExit
+                        : LumesteadIcons.fullscreen,
+                    tooltip: _videoFullscreen
+                        ? 'Exit fullscreen'
+                        : 'Fullscreen video',
+                    onPressed: () =>
+                        setState(() => _videoFullscreen = !_videoFullscreen),
+                  ),
+                ],
               ),
-              const SizedBox(width: LumesteadSpacing.xs),
-              if (!theme.isCompact) ...[
-                Text(
-                  '${item.codec ?? 'H.264'} · ${item.width}×${item.height}',
-                  style: theme.typography.caption,
-                ),
-                const SizedBox(width: LumesteadSpacing.xs),
-              ],
-              LumesteadIconButton(
-                icon: _videoMuted
-                    ? LumesteadIcons.volumeMuted
-                    : LumesteadIcons.volume,
-                tooltip: _videoMuted ? 'Unmute audio' : 'Mute audio',
-                onPressed: () => setState(() => _videoMuted = !_videoMuted),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

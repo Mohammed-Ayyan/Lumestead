@@ -36,3 +36,9 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`74 passed, 5 skipped`).
 - **Blocked:** None.
 - **Next:** Milestone 6 — Real Video Playback via `media_kit` behind `VideoPlayerEngine` (`ADR-005`).
+
+### Milestone 6 — Real Video Playback via `media_kit` (`ADR-005`) (2026-12-05T03:08:40+05:30)
+- **Done:** Added `media_kit`, `media_kit_video`, and `media_kit_libs_video` (`docs/architecture/DEPENDENCIES.md` updated). Implemented `MediaKitVideoEngine` (`lib/platform/video_engine/media_kit_video_engine.dart`) behind `VideoPlayerEngine` + `videoPlayerEngineFactoryProvider`, initialized `MediaKit.ensureInitialized()` in `lib/main.dart`, and added `StorageProvider.resolveVideoPlaybackSource` with HTTP `Range` probing on GitHub `/git/blobs/{sha}` + `Media.memory` fallback. Replaced fake timer video scrubbing in `ViewerScreen` with real seek, play/pause, speed cycling (`0.5×`–`2×`), mute/unmute, fullscreen toggle, and an unsupported-codec card with a Download original action. Added `test/support/fake_video_player_engine.dart` and `test/platform/video_engine_test.dart`.
+- **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`75 passed, 5 skipped`).
+- **Blocked:** None.
+- **Next:** Milestones 7 & 8 — Remove any remaining mock/placeholder paths, update `docs/user/*`, verify Phase 3 UI across mobile/tablet/desktop viewports + accessibility + token compliance.

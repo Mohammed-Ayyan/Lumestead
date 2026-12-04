@@ -208,6 +208,11 @@ abstract interface class StorageProvider {
     ThumbnailSize? preferredSize,
   });
 
+  Future<({Uri uri, Map<String, String> headers})?> resolveVideoPlaybackSource({
+    required RepositoryDescriptor repo,
+    required MediaItem item,
+  });
+
   Future<void> setFavorite({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,

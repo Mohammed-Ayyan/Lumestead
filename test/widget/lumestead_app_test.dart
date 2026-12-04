@@ -9,6 +9,7 @@ import 'package:lumestead/data/providers/github/github_auth_service.dart';
 
 import '../support/fake_auth_controller.dart';
 import '../support/fake_storage_provider.dart';
+import '../support/fake_video_player_engine.dart';
 
 class _TestClientIdNotifier extends GithubClientIdNotifier {
   _TestClientIdNotifier(this.id);
@@ -79,6 +80,9 @@ void main() {
               return db;
             }),
             storageProvider.overrideWithValue(FakeStorageProvider()),
+            videoPlayerEngineFactoryProvider.overrideWithValue(
+              () => FakeVideoPlayerEngine(),
+            ),
             githubClientIdProvider.overrideWith(
               () => _TestClientIdNotifier(clientId),
             ),
@@ -303,20 +307,25 @@ void main() {
     },
   );
 
-  testWidgets('videos filter opens inline scrub player in viewer', (
-    tester,
-  ) async {
-    await pumpAtViewport(tester, const Size(1280, 800));
-    await tester.tap(find.text('Videos'));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'videos filter opens real VideoPlayerEngine player in viewer with speed and mute controls',
+    (tester) async {
+      await pumpAtViewport(tester, const Size(1280, 800));
+      await tester.tap(find.text('Videos'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Video:')).first);
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Unmute audio'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Play preview'));
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Pause'));
-    await tester.pumpAndSettle();
-  });
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Video:')).first);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Unmute audio'), findsOneWidget);
+      expect(find.text('1×'), findsOneWidget);
+      await tester.tap(find.text('1×'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.5×'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Play preview'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Pause'));
+      await tester.pumpAndSettle();
+    },
+  );
 }
