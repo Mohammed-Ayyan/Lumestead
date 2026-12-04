@@ -833,65 +833,369 @@ class GitHubStorageProvider implements StorageProvider {
   }
 
   @override
+  Future<UploadCommitReceipt> uploadBatch({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required List<UploadBatchEntry> entries,
+    String? commitMessage,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    _assertWritable();
+    if (entries.isEmpty) {
+      return UploadCommitReceipt(
+        commitSha: branch.headCommitSha,
+        parentCommitSha: branch.headCommitSha,
+        uploadedItems: const [],
+      );
+    }
+
+    final preparedBlobs =
+        <
+          ({
+            UploadBatchEntry entry,
+            String normalizedPath,
+            String blobSha,
+            String? thumbBlobSha,
+          })
+        >[];
+
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      final validation = MediaValidator.validateUpload(
+        relativePath: entry.targetPath,
+        sizeBytes: entry.bytes.length,
+        magicBytes: entry.bytes.length >= 4 ? entry.bytes.sublist(0, 4) : null,
+      );
+      if (!validation.isAllowed || validation.normalizedPath == null) {
+        throw GitHubStorageException(
+          422,
+          'Invalid upload entry "${entry.targetPath}": ${validation.issues.join(', ')}',
+        );
+      }
+
+      final blobResp = await _requestJson(
+        method: 'POST',
+        path: '/repos/${repo.owner}/${repo.name}/git/blobs',
+        body: {'content': base64Encode(entry.bytes), 'encoding': 'base64'},
+      );
+      final blobSha =
+          (blobResp.jsonBody as Map<String, dynamic>)['sha'] as String;
+
+      String? thumbSha;
+      if (entry.thumbnailWebpBytes != null &&
+          entry.thumbnailWebpBytes!.isNotEmpty) {
+        final tResp = await _requestJson(
+          method: 'POST',
+          path: '/repos/${repo.owner}/${repo.name}/git/blobs',
+          body: {
+            'content': base64Encode(entry.thumbnailWebpBytes!),
+            'encoding': 'base64',
+          },
+        );
+        thumbSha = (tResp.jsonBody as Map<String, dynamic>)['sha'] as String;
+      }
+
+      preparedBlobs.add((
+        entry: entry,
+        normalizedPath: validation.normalizedPath!,
+        blobSha: blobSha,
+        thumbBlobSha: thumbSha,
+      ));
+      onProgress?.call(i + 1, entries.length);
+    }
+
+    final defaultMsg = entries.length == 1
+        ? 'Lumestead: add 1 ${entries.first.isVideo ? 'video' : 'photo'}'
+        : 'Lumestead: add ${entries.length} media files';
+
+    final finalPaths = <String>[];
+    final commitResult = await _commitWithConflictRetry(
+      repo: repo,
+      branchName: branch.name,
+      commitMessage: commitMessage ?? defaultMsg,
+      buildTreeEdits: (_, treeEntries) async {
+        final occupied = {
+          for (final t in treeEntries)
+            if (t['path'] is String) t['path'] as String,
+        };
+        finalPaths.clear();
+        final edits = <Map<String, dynamic>>[];
+        for (final item in preparedBlobs) {
+          final uniquePath = MediaValidator.resolveCollisionPath(
+            item.normalizedPath,
+            occupied,
+          );
+          occupied.add(uniquePath);
+          finalPaths.add(uniquePath);
+          edits.add({
+            'path': uniquePath,
+            'mode': '100644',
+            'type': 'blob',
+            'sha': item.blobSha,
+          });
+          if (item.thumbBlobSha != null) {
+            edits.add({
+              'path': '.lumestead/thumbs/${item.blobSha}.webp',
+              'mode': '100644',
+              'type': 'blob',
+              'sha': item.thumbBlobSha,
+            });
+          }
+        }
+        return edits;
+      },
+    );
+
+    final uploadedItems = <MediaItem>[];
+    for (var i = 0; i < preparedBlobs.length; i++) {
+      final p = preparedBlobs[i];
+      final path = finalPaths[i];
+      final fileName = path.split('/').last;
+      uploadedItems.add(
+        MediaItem(
+          id: p.blobSha,
+          blobSha: p.blobSha,
+          path: path,
+          fileName: fileName,
+          title: fileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+          mediaType: p.entry.isVideo ? MediaType.video : MediaType.image,
+          width: p.entry.width > 0 ? p.entry.width : 1600,
+          height: p.entry.height > 0 ? p.entry.height : 1200,
+          sizeBytes: p.entry.bytes.length,
+          capturedAt: p.entry.capturedAt ?? DateTime.now().toUtc(),
+        ),
+      );
+    }
+
+    return UploadCommitReceipt(
+      commitSha: commitResult.commitSha,
+      parentCommitSha: commitResult.parentCommitSha,
+      uploadedItems: uploadedItems,
+    );
+  }
+
+  @override
   Future<MediaItem> renameItem({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
     required MediaItem item,
     required String newFileName,
   }) async {
-    _assertWritable();
     final parts = item.path.split('/');
     parts[parts.length - 1] = newFileName;
     final newPath = parts.join('/');
-    final validation = MediaValidator.validateUpload(
-      relativePath: newPath,
-      sizeBytes: item.sizeBytes,
+    final moved = await moveItems(
+      repo: repo,
+      branch: branch,
+      destinationPathsByItem: {item: newPath},
     );
-    if (!validation.isAllowed || validation.normalizedPath == null) {
-      throw GitHubStorageException(400, 'Invalid target path for rename');
+    return moved.first;
+  }
+
+  @override
+  Future<List<MediaItem>> moveItems({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required Map<MediaItem, String> destinationPathsByItem,
+  }) async {
+    _assertWritable();
+    if (destinationPathsByItem.isEmpty) return const [];
+
+    final moves = <({MediaItem item, String newPath})>[];
+    for (final entry in destinationPathsByItem.entries) {
+      final validation = MediaValidator.validateUpload(
+        relativePath: entry.value,
+        sizeBytes: entry.key.sizeBytes,
+      );
+      if (!validation.isAllowed || validation.normalizedPath == null) {
+        throw GitHubStorageException(
+          422,
+          'Invalid destination path "${entry.value}"',
+        );
+      }
+      moves.add((item: entry.key, newPath: validation.normalizedPath!));
     }
+
+    final commitMsg = moves.length == 1
+        ? 'Lumestead: move ${moves.first.item.fileName} -> ${moves.first.newPath}'
+        : 'Lumestead: move ${moves.length} media files';
+
+    final pathBySha = {for (final m in moves) m.item.blobSha: m.newPath};
 
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'lumestead: rename ${item.fileName} -> $newFileName',
-      buildTreeEdits: (_, _) async => [
-        {'path': item.path, 'mode': '100644', 'type': 'blob', 'sha': null},
-        {
-          'path': validation.normalizedPath!,
-          'mode': '100644',
-          'type': 'blob',
-          'sha': item.blobSha,
-        },
-      ],
+      commitMessage: commitMsg,
+      buildChanges: (_, treeEntries) async {
+        final changes = <String, List<int>>{};
+
+        Future<void> rewriteMetaFile(
+          String path,
+          String? Function(String raw) transform,
+        ) async {
+          final entry = treeEntries.where((e) => e['path'] == path).firstOrNull;
+          if (entry == null || entry['sha'] == null) return;
+          final raw = await _fetchBlobUtf8(repo, entry['sha'] as String);
+          final updated = transform(raw);
+          if (updated != null && updated != raw) {
+            changes[path] = utf8.encode(updated);
+          }
+        }
+
+        await rewriteMetaFile('.lumestead/favorites.json', (raw) {
+          final doc = FavoritesDocument.fromJsonString(raw);
+          var touched = false;
+          final nextEntries = <String, MetadataItemEntry>{};
+          doc.entries.forEach((sha, meta) {
+            final dest = pathBySha[sha];
+            if (dest != null && dest != meta.path) {
+              touched = true;
+              nextEntries[sha] = meta.copyWith(path: dest);
+            } else {
+              nextEntries[sha] = meta;
+            }
+          });
+          if (!touched) return null;
+          return FavoritesDocument(
+            schemaVersion: doc.schemaVersion,
+            updatedAt: DateTime.now().toUtc(),
+            entries: nextEntries,
+          ).toJsonString();
+        });
+
+        for (final t in treeEntries) {
+          final p = t['path'] as String? ?? '';
+          if (!p.startsWith('.lumestead/albums/') || !p.endsWith('.json')) {
+            continue;
+          }
+          await rewriteMetaFile(p, (raw) {
+            final doc = AlbumDocument.fromJsonString(raw);
+            var touched = false;
+            final nextItems = <String, MetadataItemEntry>{};
+            doc.items.forEach((sha, meta) {
+              final dest = pathBySha[sha];
+              if (dest != null && dest != meta.path) {
+                touched = true;
+                nextItems[sha] = meta.copyWith(path: dest);
+              } else {
+                nextItems[sha] = meta;
+              }
+            });
+            if (!touched) return null;
+            return AlbumDocument(
+              id: doc.id,
+              name: doc.name,
+              description: doc.description,
+              coverBlobSha: doc.coverBlobSha,
+              createdAt: doc.createdAt,
+              updatedAt: DateTime.now().toUtc(),
+              schemaVersion: doc.schemaVersion,
+              deleted: doc.deleted,
+              items: nextItems,
+            ).toJsonString();
+          });
+        }
+
+        return changes;
+      },
+      buildTreeEdits: (_, treeEntries) async {
+        final existingPaths = {
+          for (final t in treeEntries)
+            if (t['path'] is String) t['path'] as String,
+        };
+        for (final m in moves) {
+          if (m.newPath != m.item.path && existingPaths.contains(m.newPath)) {
+            throw GitHubStorageException(
+              409,
+              'Destination "${m.newPath}" already exists on branch.',
+            );
+          }
+        }
+        return [
+          for (final m in moves) ...[
+            if (m.newPath != m.item.path)
+              {
+                'path': m.item.path,
+                'mode': '100644',
+                'type': 'blob',
+                'sha': null,
+              },
+            {
+              'path': m.newPath,
+              'mode': '100644',
+              'type': 'blob',
+              'sha': m.item.blobSha,
+            },
+          ],
+        ];
+      },
     );
-    return item.copyWith(
-      fileName: newFileName,
-      path: validation.normalizedPath,
-    );
+
+    return [
+      for (final m in moves)
+        m.item.copyWith(
+          path: m.newPath,
+          fileName: m.newPath.split('/').last,
+          title: m.newPath
+              .split('/')
+              .last
+              .replaceFirst(RegExp(r'\.[^.]+$'), ''),
+        ),
+    ];
   }
 
   @override
-  Future<void> deleteItems({
+  Future<DeleteCommitReceipt> deleteItems({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
     required List<MediaItem> items,
   }) async {
     _assertWritable();
-    await _commitWithConflictRetry(
+    final commitResult = await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'lumestead: remove ${items.length} file(s) from branch',
+      commitMessage: 'Lumestead: remove ${items.length} file(s) from branch',
       buildTreeEdits: (_, _) async => [
         for (final item in items)
           {'path': item.path, 'mode': '100644', 'type': 'blob', 'sha': null},
+      ],
+    );
+    return DeleteCommitReceipt(
+      commitSha: commitResult.commitSha,
+      parentCommitSha: commitResult.parentCommitSha,
+      deletedItems: List.unmodifiable(items),
+    );
+  }
+
+  @override
+  Future<void> undoDeleteCommit({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required DeleteCommitReceipt receipt,
+  }) async {
+    _assertWritable();
+    if (receipt.deletedItems.isEmpty) return;
+    await _commitWithConflictRetry(
+      repo: repo,
+      branchName: branch.name,
+      commitMessage:
+          'Lumestead: restore ${receipt.deletedItems.length} file(s)',
+      buildTreeEdits: (_, _) async => [
+        for (final item in receipt.deletedItems)
+          {
+            'path': item.path,
+            'mode': '100644',
+            'type': 'blob',
+            'sha': item.blobSha,
+          },
       ],
     );
   }
 
   /// Atomic Git Database API commit pipeline with optimistic concurrency (`force: false`)
   /// and up to 3 automatic conflict retries on HTTP 409 / 422.
-  Future<void> _commitWithConflictRetry({
+  Future<({String commitSha, String parentCommitSha})>
+  _commitWithConflictRetry({
     required RepositoryDescriptor repo,
     required String branchName,
     required String commitMessage,
@@ -988,7 +1292,7 @@ class GitHubStorageProvider implements StorageProvider {
       );
 
       if (patchResp.statusCode >= 200 && patchResp.statusCode < 300) {
-        return;
+        return (commitSha: newCommitSha, parentCommitSha: headSha);
       }
       if (patchResp.statusCode == 422 &&
           patchResp.bodyText.toLowerCase().contains('protected')) {

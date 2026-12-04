@@ -17,6 +17,22 @@ class MetadataItemEntry {
   final String actor;
   final DateTime? addedAt;
 
+  MetadataItemEntry copyWith({
+    String? path,
+    MembershipState? state,
+    DateTime? modifiedAt,
+    String? actor,
+    DateTime? addedAt,
+  }) {
+    return MetadataItemEntry(
+      path: path ?? this.path,
+      state: state ?? this.state,
+      modifiedAt: modifiedAt ?? this.modifiedAt,
+      actor: actor ?? this.actor,
+      addedAt: addedAt ?? this.addedAt,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'path': path,
     'state': state.name,

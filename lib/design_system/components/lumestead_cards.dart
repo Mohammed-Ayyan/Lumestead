@@ -628,6 +628,10 @@ class LumesteadSelectionBar extends StatelessWidget {
     required this.onAddToAlbum,
     required this.onDeleteSelected,
     required this.canWrite,
+    this.onMoveSelected,
+    this.onRenameSelected,
+    this.onDownloadSelected,
+    this.onShareSelected,
   });
 
   final int selectedCount;
@@ -636,6 +640,10 @@ class LumesteadSelectionBar extends StatelessWidget {
   final VoidCallback onAddToAlbum;
   final VoidCallback onDeleteSelected;
   final bool canWrite;
+  final VoidCallback? onMoveSelected;
+  final VoidCallback? onRenameSelected;
+  final VoidCallback? onDownloadSelected;
+  final VoidCallback? onShareSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -670,6 +678,34 @@ class LumesteadSelectionBar extends StatelessWidget {
             variant: LumesteadButtonVariant.secondary,
             onPressed: canWrite ? onAddToAlbum : null,
           ),
+          if (onMoveSelected != null)
+            LumesteadButton(
+              label: 'Move',
+              leadingIcon: LumesteadIcons.folder,
+              variant: LumesteadButtonVariant.secondary,
+              onPressed: canWrite ? onMoveSelected : null,
+            ),
+          if (onRenameSelected != null && selectedCount == 1)
+            LumesteadButton(
+              label: 'Rename',
+              leadingIcon: LumesteadIcons.edit,
+              variant: LumesteadButtonVariant.secondary,
+              onPressed: canWrite ? onRenameSelected : null,
+            ),
+          if (onDownloadSelected != null)
+            LumesteadButton(
+              label: 'Download',
+              leadingIcon: LumesteadIcons.download,
+              variant: LumesteadButtonVariant.secondary,
+              onPressed: onDownloadSelected,
+            ),
+          if (onShareSelected != null && selectedCount == 1)
+            LumesteadButton(
+              label: 'Share',
+              leadingIcon: LumesteadIcons.share,
+              variant: LumesteadButtonVariant.secondary,
+              onPressed: onShareSelected,
+            ),
           LumesteadButton(
             label: 'Delete',
             leadingIcon: LumesteadIcons.delete,

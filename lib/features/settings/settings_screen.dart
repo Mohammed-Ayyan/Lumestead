@@ -26,7 +26,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _commitRepoThumbs = false;
   bool _showAdvanced = false;
   bool _runningConnectionCheck = false;
   List<ConnectionCheckItem>? _checkItems;
@@ -105,6 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ? const AuthState.unauthenticated()
         : ref.watch(managementAuthControllerProvider);
     final stripLocationExif = ref.watch(stripLocationExifProvider);
+    final commitRepoThumbs = ref.watch(commitRepoThumbsProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return SingleChildScrollView(
@@ -276,15 +276,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   _SettingsTile(
                     title: 'Commit `.lumestead/thumbs/` (Opt-In)',
-                    subtitle: _commitRepoThumbs
-                        ? 'Generates 512px WebP thumbnails in repo for fast multi-device browsing.'
+                    subtitle: commitRepoThumbs
+                        ? 'Generates 512px thumbnails in repo for fast multi-device browsing.'
                         : 'Local-only LRU thumbnail cache (default, keeps repository lean).',
                     trailing: LumesteadButton(
-                      label: _commitRepoThumbs ? 'Repo + Local' : 'Local Only',
+                      label: commitRepoThumbs ? 'Repo + Local' : 'Local Only',
                       variant: LumesteadButtonVariant.secondary,
-                      onPressed: () => setState(
-                        () => _commitRepoThumbs = !_commitRepoThumbs,
-                      ),
+                      onPressed: () =>
+                          ref.read(commitRepoThumbsProvider.notifier).toggle(),
                     ),
                   ),
                 ],

@@ -15,6 +15,9 @@ import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_state_view.dart';
 import '../domain/models/album.dart';
 import '../domain/models/media_item.dart';
+import '../platform/file_transfer/file_transfer_adapter.dart';
+import '../platform/media_decoder/media_decoder.dart';
+import '../platform/media_decoder/pure_dart_media_decoder.dart';
 import '../platform/secure_storage/flutter_secure_storage_adapter.dart';
 import '../platform/secure_storage/secure_storage_adapter.dart';
 
@@ -247,6 +250,7 @@ class AuthController extends Notifier<AuthState> {
       final mediaRoot = await db.getPref('pref.media_root');
       final onboardedStr = await db.getPref('pref.onboarding_completed');
       final stripExifStr = await db.getPref('pref.strip_exif');
+      final commitThumbsStr = await db.getPref('pref.commit_repo_thumbs');
       final brightnessStr = await db.getPref('pref.brightness');
       if (!ref.mounted) return;
 
@@ -281,6 +285,11 @@ class AuthController extends Notifier<AuthState> {
         ref
             .read(stripLocationExifProvider.notifier)
             .hydrate(stripExifStr == 'true');
+      }
+      if (commitThumbsStr != null) {
+        ref
+            .read(commitRepoThumbsProvider.notifier)
+            .hydrate(commitThumbsStr == 'true');
       }
       if (brightnessStr == 'light') {
         ref.read(brightnessProvider.notifier).hydrate(Brightness.light);
@@ -656,6 +665,33 @@ final stripLocationExifProvider =
     NotifierProvider<StripLocationExifNotifier, bool>(
       StripLocationExifNotifier.new,
     );
+
+class CommitRepoThumbsNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => setEnabled(!state);
+
+  void setEnabled(bool value) {
+    state = value;
+    _trySetPref(ref, 'pref.commit_repo_thumbs', value.toString());
+  }
+
+  void hydrate(bool value) => state = value;
+}
+
+final commitRepoThumbsProvider =
+    NotifierProvider<CommitRepoThumbsNotifier, bool>(
+      CommitRepoThumbsNotifier.new,
+    );
+
+final fileTransferAdapterProvider = Provider<FileTransferAdapter>((ref) {
+  return const PlatformFileTransferAdapter();
+});
+
+final mediaDecoderProvider = Provider<MediaDecoderAdapter>((ref) {
+  return const PureDartMediaDecoder();
+});
 
 class BrightnessNotifier extends Notifier<Brightness> {
   @override
@@ -1060,20 +1096,78 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     await refresh();
   }
 
-  Future<void> deleteByIds(Set<String> ids) async {
+  Future<MediaItem?> renameItem(MediaItem item, String newFileName) async {
     final snapshot = state.value;
-    if (snapshot == null) return;
+    if (snapshot == null) return null;
+    final updatedItem = await ref
+        .read(storageProvider)
+        .renameItem(
+          repo: snapshot.repository,
+          branch: snapshot.branch,
+          item: item,
+          newFileName: newFileName,
+        );
+    if (!ref.mounted) return updatedItem;
+    final updated = [
+      for (final m in snapshot.items)
+        if (m.id == item.id) updatedItem else m,
+    ];
+    state = AsyncData(
+      LibrarySnapshot(
+        repository: snapshot.repository,
+        branch: snapshot.branch,
+        items: updated,
+        albums: snapshot.albums,
+        syncedAt: DateTime.now().toUtc(),
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
+      ),
+    );
+    return updatedItem;
+  }
+
+  Future<List<MediaItem>> moveItems(
+    Map<MediaItem, String> destinationPathsByItem,
+  ) async {
+    final snapshot = state.value;
+    if (snapshot == null || destinationPathsByItem.isEmpty) return const [];
+    final movedList = await ref
+        .read(storageProvider)
+        .moveItems(
+          repo: snapshot.repository,
+          branch: snapshot.branch,
+          destinationPathsByItem: destinationPathsByItem,
+        );
+    if (!ref.mounted) return movedList;
+    final byId = {for (final m in movedList) m.id: m};
+    final updated = [for (final m in snapshot.items) byId[m.id] ?? m];
+    state = AsyncData(
+      LibrarySnapshot(
+        repository: snapshot.repository,
+        branch: snapshot.branch,
+        items: updated,
+        albums: snapshot.albums,
+        syncedAt: DateTime.now().toUtc(),
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
+      ),
+    );
+    return movedList;
+  }
+
+  Future<DeleteCommitReceipt?> deleteByIds(Set<String> ids) async {
+    final snapshot = state.value;
+    if (snapshot == null) return null;
     final targets = snapshot.items
         .where((m) => ids.contains(m.id))
         .toList(growable: false);
-    await ref
+    if (targets.isEmpty) return null;
+    final receipt = await ref
         .read(storageProvider)
         .deleteItems(
           repo: snapshot.repository,
           branch: snapshot.branch,
           items: targets,
         );
-    if (!ref.mounted) return;
+    if (!ref.mounted) return receipt;
     final remaining = snapshot.items
         .where((m) => !ids.contains(m.id))
         .toList(growable: false);
@@ -1083,10 +1177,25 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         branch: snapshot.branch,
         items: remaining,
         albums: snapshot.albums,
-        syncedAt: snapshot.syncedAt,
+        syncedAt: DateTime.now().toUtc(),
         hasLumesteadFolder: snapshot.hasLumesteadFolder,
       ),
     );
+    return receipt;
+  }
+
+  Future<void> undoDelete(DeleteCommitReceipt receipt) async {
+    final snapshot = state.value;
+    if (snapshot == null || receipt.deletedItems.isEmpty) return;
+    await ref
+        .read(storageProvider)
+        .undoDeleteCommit(
+          repo: snapshot.repository,
+          branch: snapshot.branch,
+          receipt: receipt,
+        );
+    if (!ref.mounted) return;
+    await refresh();
   }
 }
 

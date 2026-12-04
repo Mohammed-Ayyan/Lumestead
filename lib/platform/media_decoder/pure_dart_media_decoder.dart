@@ -2,6 +2,7 @@ import 'package:exif/exif.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import '../../core/utils/jpeg_gps_stripper.dart';
 import '../../domain/models/media_item.dart';
 import 'media_decoder.dart';
 
@@ -155,11 +156,7 @@ Uint8List _resizeTask(
 }
 
 Uint8List _stripGpsTask(Uint8List bytes) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) return bytes;
-  final baked = img.bakeOrientation(decoded);
-  // Re-encoding strips APP1/GPS EXIF segments cleanly while preserving orientation.
-  return Uint8List.fromList(img.encodeJpg(baked, quality: 92));
+  return JpegGpsStripper.stripGpsMetadata(bytes).bytes;
 }
 
 DecodedImageFormat _classifyFormat(String lower, Uint8List b) {

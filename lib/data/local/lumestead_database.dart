@@ -15,7 +15,7 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
     : super(executor ?? connectLumesteadDatabase());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -23,7 +23,15 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
-      await customStatement('''
+      await _createCoreTables();
+    },
+    onUpgrade: (m, from, to) async {
+      await _createCoreTables();
+    },
+  );
+
+  Future<void> _createCoreTables() async {
+    await customStatement('''
         CREATE TABLE IF NOT EXISTS cached_repos (
           id TEXT PRIMARY KEY,
           owner TEXT NOT NULL,
@@ -34,7 +42,7 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           has_lumestead_meta INTEGER NOT NULL DEFAULT 0
         );
       ''');
-      await customStatement('''
+    await customStatement('''
         CREATE TABLE IF NOT EXISTS etag_cache (
           cache_key TEXT PRIMARY KEY,
           etag TEXT NOT NULL,
@@ -42,7 +50,7 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           synced_at TEXT NOT NULL
         );
       ''');
-      await customStatement('''
+    await customStatement('''
         CREATE TABLE IF NOT EXISTS cached_media (
           cache_key TEXT NOT NULL,
           id TEXT NOT NULL,
@@ -50,7 +58,7 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           PRIMARY KEY (cache_key, id)
         );
       ''');
-      await customStatement('''
+    await customStatement('''
         CREATE TABLE IF NOT EXISTS cached_albums (
           cache_key TEXT NOT NULL,
           id TEXT NOT NULL,
@@ -58,14 +66,31 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           PRIMARY KEY (cache_key, id)
         );
       ''');
-      await customStatement('''
+    await customStatement('''
         CREATE TABLE IF NOT EXISTS app_prefs (
           pref_key TEXT PRIMARY KEY,
           pref_value TEXT NOT NULL
         );
       ''');
-    },
-  );
+    await customStatement('''
+        CREATE TABLE IF NOT EXISTS upload_queue (
+          id TEXT PRIMARY KEY,
+          repo_id TEXT NOT NULL,
+          branch_name TEXT NOT NULL,
+          target_path TEXT NOT NULL,
+          local_source_path TEXT,
+          blob_sha TEXT,
+          size_bytes INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          error_message TEXT,
+          strip_gps INTEGER NOT NULL DEFAULT 1,
+          commit_thumb INTEGER NOT NULL DEFAULT 0,
+          retry_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      ''');
+  }
 
   Future<void> saveRepositories(List<RepositoryDescriptor> repos) async {
     await transaction(() async {
@@ -263,12 +288,75 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
     await customStatement('DELETE FROM app_prefs WHERE pref_key = ?', [key]);
   }
 
+  Future<void> upsertUploadQueueRow({
+    required String id,
+    required String repoId,
+    required String branchName,
+    required String targetPath,
+    String? localSourcePath,
+    String? blobSha,
+    required int sizeBytes,
+    required String status,
+    String? errorMessage,
+    required bool stripGps,
+    required bool commitThumb,
+    required int retryCount,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) async {
+    await customStatement(
+      '''
+      INSERT OR REPLACE INTO upload_queue (
+        id, repo_id, branch_name, target_path, local_source_path, blob_sha,
+        size_bytes, status, error_message, strip_gps, commit_thumb,
+        retry_count, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        id,
+        repoId,
+        branchName,
+        targetPath,
+        localSourcePath,
+        blobSha,
+        sizeBytes,
+        status,
+        errorMessage,
+        stripGps ? 1 : 0,
+        commitThumb ? 1 : 0,
+        retryCount,
+        createdAt.toUtc().toIso8601String(),
+        updatedAt.toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> loadUploadQueueRows(String repoId) async {
+    final rows = await customSelect(
+      'SELECT * FROM upload_queue WHERE repo_id = ? ORDER BY created_at ASC',
+      variables: [Variable.withString(repoId)],
+    ).get();
+    return [for (final r in rows) r.data];
+  }
+
+  Future<void> deleteUploadQueueRow(String id) async {
+    await customStatement('DELETE FROM upload_queue WHERE id = ?', [id]);
+  }
+
+  Future<void> clearCompletedUploadQueueRows(String repoId) async {
+    await customStatement(
+      "DELETE FROM upload_queue WHERE repo_id = ? AND status IN ('completed', 'duplicateSkipped')",
+      [repoId],
+    );
+  }
+
   Future<void> clearAllCache() async {
     await transaction(() async {
       await customStatement('DELETE FROM cached_repos');
       await customStatement('DELETE FROM etag_cache');
       await customStatement('DELETE FROM cached_media');
       await customStatement('DELETE FROM cached_albums');
+      await customStatement('DELETE FROM upload_queue');
     });
   }
 }

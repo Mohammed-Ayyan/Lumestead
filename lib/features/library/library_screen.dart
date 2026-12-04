@@ -1,3 +1,4 @@
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,10 @@ import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_motion.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
+import '../../platform/file_transfer/file_transfer_adapter.dart';
+import '../uploads/upload_queue_controller.dart';
+import '../uploads/upload_sheet.dart';
+import 'media_actions_helper.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({
@@ -47,6 +52,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   int? _activeTimelineYear;
   bool _benchStarted = false;
   String? _benchSummary;
+  bool _isDragHovering = false;
   final List<double> _frameTimingsMs = [];
   final List<double> _frameDeltasMs = [];
   Duration? _lastFrameTs;
@@ -330,10 +336,294 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         final heading = widget.favoritesOnlyView
             ? 'Favourites'
             : (widget.timelineMode ? 'Timeline' : 'All Memories');
+        final uploadState = ref.watch(uploadQueueControllerProvider);
 
         _maybeStart20kBenchmark(items.length);
 
-        return CallbackShortcuts(
+        final contentStack = Stack(
+          children: [
+            CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      theme.isCompact
+                          ? LumesteadSpacing.md
+                          : LumesteadSpacing.lg,
+                      theme.isCompact
+                          ? LumesteadSpacing.sm
+                          : LumesteadSpacing.md,
+                      theme.isCompact
+                          ? LumesteadSpacing.md
+                          : LumesteadSpacing.lg,
+                      LumesteadSpacing.xs,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _HeaderRow(
+                          heading: heading,
+                          subtitle: snapshot.isFromOfflineCache
+                              ? '$photoCount photos · $videoCount videos · Offline cache'
+                              : '$photoCount photos · $videoCount videos',
+                          isReadOnly: !canWrite,
+                          layoutMode: layoutMode,
+                          sortOrder: sortOrder,
+                          canUpload: canWrite,
+                          pendingUploads: uploadState.pendingCount,
+                          onUploadPressed: canWrite
+                              ? () => showUploadQueueSheet(context, ref)
+                              : null,
+                          onToggleLayout: () {
+                            ref
+                                .read(galleryLayoutModeProvider.notifier)
+                                .setMode(
+                                  layoutMode == GalleryLayoutMode.justified
+                                      ? GalleryLayoutMode.uniform
+                                      : GalleryLayoutMode.justified,
+                                );
+                          },
+                          onSortChanged: (val) => ref
+                              .read(gallerySortOrderProvider.notifier)
+                              .setSort(val),
+                        ),
+                        SizedBox(
+                          height: theme.isCompact
+                              ? LumesteadSpacing.xs
+                              : LumesteadSpacing.sm,
+                        ),
+                        if (theme.isCompact) ...[
+                          LumesteadSearchField(
+                            controller: _searchController,
+                            focusNode: _searchFocusNode,
+                            onChanged: (v) => ref
+                                .read(searchQueryProvider.notifier)
+                                .setQuery(v),
+                            onClear: () => ref
+                                .read(searchQueryProvider.notifier)
+                                .setQuery(''),
+                          ),
+                          if (!widget.favoritesOnlyView) ...[
+                            const SizedBox(height: LumesteadSpacing.xxs),
+                            _FilterStrip(
+                              active: activeFilter,
+                              compactScrollable: true,
+                              onSelect: (f) => ref
+                                  .read(mediaFilterProvider.notifier)
+                                  .setFilter(f),
+                            ),
+                          ],
+                        ] else
+                          Wrap(
+                            spacing: LumesteadSpacing.sm,
+                            runSpacing: LumesteadSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 320,
+                                child: LumesteadSearchField(
+                                  controller: _searchController,
+                                  focusNode: _searchFocusNode,
+                                  onChanged: (v) => ref
+                                      .read(searchQueryProvider.notifier)
+                                      .setQuery(v),
+                                  onClear: () => ref
+                                      .read(searchQueryProvider.notifier)
+                                      .setQuery(''),
+                                ),
+                              ),
+                              if (!widget.favoritesOnlyView)
+                                _FilterStrip(
+                                  active: activeFilter,
+                                  onSelect: (f) => ref
+                                      .read(mediaFilterProvider.notifier)
+                                      .setFilter(f),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (items.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: LumesteadStateView(
+                      kind: LumesteadStateKind.empty,
+                      title: widget.favoritesOnlyView
+                          ? 'No favourites yet'
+                          : 'No matching memories',
+                      message: widget.favoritesOnlyView
+                          ? 'Mark photographs or clips as favourites to curate them here.'
+                          : 'Try clearing your search query or switching media filters.',
+                      primaryActionLabel: 'Reset filters',
+                      onPrimaryAction: () {
+                        _searchController.clear();
+                        ref.read(searchQueryProvider.notifier).setQuery('');
+                        ref
+                            .read(mediaFilterProvider.notifier)
+                            .setFilter(MediaFilterType.all);
+                      },
+                    ),
+                  )
+                else
+                  ..._buildTimelineSlivers(
+                    context: context,
+                    repo: snapshot.repository,
+                    items: items,
+                    layoutMode: layoutMode,
+                    selectedIds: selectedIds,
+                    canWrite: canWrite,
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              ],
+            ),
+            if (_benchSummary != null)
+              Positioned(
+                top: LumesteadSpacing.sm,
+                right: LumesteadSpacing.md,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LumesteadSpacing.sm,
+                    vertical: LumesteadSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colors.surfaceRaised,
+                    borderRadius: LumesteadRadius.smAll,
+                    border: Border.all(color: theme.colors.accentPrimary),
+                  ),
+                  child: Text(_benchSummary!, style: theme.typography.caption),
+                ),
+              ),
+            if (selectedIds.isNotEmpty)
+              Positioned(
+                left: LumesteadSpacing.md,
+                right: LumesteadSpacing.md,
+                bottom: LumesteadSpacing.md,
+                child: Center(
+                  child: LumesteadSelectionBar(
+                    selectedCount: selectedIds.length,
+                    canWrite: canWrite,
+                    onClear: () =>
+                        ref.read(selectedMediaIdsProvider.notifier).clear(),
+                    onFavoriteSelected: () async {
+                      await ref
+                          .read(libraryControllerProvider.notifier)
+                          .favoriteIds(selectedIds);
+                      ref
+                          .read(toastQueueProvider.notifier)
+                          .show(
+                            'Updated favourites',
+                            tone: LumesteadToastTone.success,
+                          );
+                      ref.read(selectedMediaIdsProvider.notifier).clear();
+                    },
+                    onAddToAlbum: () => _openAddToAlbumSheet(
+                      context,
+                      items.where((m) => selectedIds.contains(m.id)).toList(),
+                    ),
+                    onMoveSelected: () => MediaActionsHelper.showMoveDialog(
+                      context,
+                      ref,
+                      items.where((m) => selectedIds.contains(m.id)).toList(),
+                    ),
+                    onRenameSelected: () {
+                      final sel = items
+                          .where((m) => selectedIds.contains(m.id))
+                          .toList();
+                      if (sel.length == 1) {
+                        MediaActionsHelper.showRenameDialog(
+                          context,
+                          ref,
+                          sel.first,
+                        );
+                      }
+                    },
+                    onDownloadSelected: () => MediaActionsHelper.downloadItems(
+                      context,
+                      ref,
+                      items.where((m) => selectedIds.contains(m.id)).toList(),
+                    ),
+                    onShareSelected: () {
+                      final sel = items
+                          .where((m) => selectedIds.contains(m.id))
+                          .toList();
+                      if (sel.length == 1) {
+                        MediaActionsHelper.shareItem(context, ref, sel.first);
+                      }
+                    },
+                    onDeleteSelected: () => _confirmDelete(
+                      context,
+                      items.where((m) => selectedIds.contains(m.id)).toList(),
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.timelineMode && items.isNotEmpty && !theme.isCompact)
+              Positioned(
+                right: LumesteadSpacing.sm,
+                top: 140,
+                child: _YearJumpRail(
+                  years: items.map((m) => m.capturedAt.year).toSet().toList(),
+                  selectedYear: _activeTimelineYear,
+                  onSelectYear: (yr) {
+                    setState(() => _activeTimelineYear = yr);
+                    final key = _yearKeys[yr];
+                    final ctx = key?.currentContext;
+                    if (ctx != null) {
+                      Scrollable.ensureVisible(
+                        ctx,
+                        duration: LumesteadMotion.effectiveDuration(
+                          context,
+                          LumesteadMotion.normal,
+                        ),
+                        curve: LumesteadMotion.standard,
+                        alignment: 0.04,
+                      );
+                    } else {
+                      ref
+                          .read(toastQueueProvider.notifier)
+                          .show('Jumped to $yr');
+                    }
+                  },
+                ),
+              ),
+            if (_isDragHovering && canWrite)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: theme.colors.accentPrimarySubtle,
+                      border: Border.all(
+                        color: theme.colors.accentPrimary,
+                        width: 2,
+                      ),
+                    ),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: LumesteadSpacing.lg,
+                          vertical: LumesteadSpacing.md,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colors.surfaceRaised,
+                          borderRadius: LumesteadRadius.mdAll,
+                          border: Border.all(color: theme.colors.accentPrimary),
+                        ),
+                        child: Text(
+                          'Drop photos or videos to queue for ${snapshot.repository.name}',
+                          style: theme.typography.titleMedium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+
+        final interactive = CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.slash): () {
               _searchFocusNode.requestFocus();
@@ -344,235 +634,43 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               }
             },
           },
-          child: Focus(
-            autofocus: false,
-            child: Stack(
-              children: [
-                CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          theme.isCompact
-                              ? LumesteadSpacing.md
-                              : LumesteadSpacing.lg,
-                          theme.isCompact
-                              ? LumesteadSpacing.sm
-                              : LumesteadSpacing.md,
-                          theme.isCompact
-                              ? LumesteadSpacing.md
-                              : LumesteadSpacing.lg,
-                          LumesteadSpacing.xs,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _HeaderRow(
-                              heading: heading,
-                              subtitle: snapshot.isFromOfflineCache
-                                  ? '$photoCount photos · $videoCount videos · Offline cache'
-                                  : '$photoCount photos · $videoCount videos',
-                              isReadOnly: !canWrite,
-                              layoutMode: layoutMode,
-                              sortOrder: sortOrder,
-                              onToggleLayout: () {
-                                ref
-                                    .read(galleryLayoutModeProvider.notifier)
-                                    .setMode(
-                                      layoutMode == GalleryLayoutMode.justified
-                                          ? GalleryLayoutMode.uniform
-                                          : GalleryLayoutMode.justified,
-                                    );
-                              },
-                              onSortChanged: (val) => ref
-                                  .read(gallerySortOrderProvider.notifier)
-                                  .setSort(val),
-                            ),
-                            SizedBox(
-                              height: theme.isCompact
-                                  ? LumesteadSpacing.xs
-                                  : LumesteadSpacing.sm,
-                            ),
-                            if (theme.isCompact) ...[
-                              LumesteadSearchField(
-                                controller: _searchController,
-                                focusNode: _searchFocusNode,
-                                onChanged: (v) => ref
-                                    .read(searchQueryProvider.notifier)
-                                    .setQuery(v),
-                                onClear: () => ref
-                                    .read(searchQueryProvider.notifier)
-                                    .setQuery(''),
-                              ),
-                              if (!widget.favoritesOnlyView) ...[
-                                const SizedBox(height: LumesteadSpacing.xxs),
-                                _FilterStrip(
-                                  active: activeFilter,
-                                  compactScrollable: true,
-                                  onSelect: (f) => ref
-                                      .read(mediaFilterProvider.notifier)
-                                      .setFilter(f),
-                                ),
-                              ],
-                            ] else
-                              Wrap(
-                                spacing: LumesteadSpacing.sm,
-                                runSpacing: LumesteadSpacing.xs,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 320,
-                                    child: LumesteadSearchField(
-                                      controller: _searchController,
-                                      focusNode: _searchFocusNode,
-                                      onChanged: (v) => ref
-                                          .read(searchQueryProvider.notifier)
-                                          .setQuery(v),
-                                      onClear: () => ref
-                                          .read(searchQueryProvider.notifier)
-                                          .setQuery(''),
-                                    ),
-                                  ),
-                                  if (!widget.favoritesOnlyView)
-                                    _FilterStrip(
-                                      active: activeFilter,
-                                      onSelect: (f) => ref
-                                          .read(mediaFilterProvider.notifier)
-                                          .setFilter(f),
-                                    ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (items.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: LumesteadStateView(
-                          kind: LumesteadStateKind.empty,
-                          title: widget.favoritesOnlyView
-                              ? 'No favourites yet'
-                              : 'No matching memories',
-                          message: widget.favoritesOnlyView
-                              ? 'Mark photographs or clips as favourites to curate them here.'
-                              : 'Try clearing your search query or switching media filters.',
-                          primaryActionLabel: 'Reset filters',
-                          onPrimaryAction: () {
-                            _searchController.clear();
-                            ref.read(searchQueryProvider.notifier).setQuery('');
-                            ref
-                                .read(mediaFilterProvider.notifier)
-                                .setFilter(MediaFilterType.all);
-                          },
-                        ),
-                      )
-                    else
-                      ..._buildTimelineSlivers(
-                        context: context,
-                        repo: snapshot.repository,
-                        items: items,
-                        layoutMode: layoutMode,
-                        selectedIds: selectedIds,
-                        canWrite: canWrite,
-                      ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
-                  ],
+          child: Focus(autofocus: false, child: contentStack),
+        );
+
+        if (!canWrite) return interactive;
+
+        return DropTarget(
+          onDragEntered: (_) => setState(() => _isDragHovering = true),
+          onDragExited: (_) => setState(() => _isDragHovering = false),
+          onDragDone: (details) async {
+            setState(() => _isDragHovering = false);
+            if (details.files.isEmpty) return;
+            final candidates = <PickedMediaCandidate>[];
+            for (final f in details.files) {
+              final len = await f.length();
+              candidates.add(
+                PickedMediaCandidate(
+                  fileName: f.name,
+                  sizeBytes: len,
+                  localPath: f.path.isEmpty ? null : f.path,
+                  readBytes: f.readAsBytes,
                 ),
-                if (_benchSummary != null)
-                  Positioned(
-                    top: LumesteadSpacing.sm,
-                    right: LumesteadSpacing.md,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LumesteadSpacing.sm,
-                        vertical: LumesteadSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colors.surfaceRaised,
-                        borderRadius: LumesteadRadius.smAll,
-                        border: Border.all(color: theme.colors.accentPrimary),
-                      ),
-                      child: Text(
-                        _benchSummary!,
-                        style: theme.typography.caption,
-                      ),
-                    ),
-                  ),
-                if (selectedIds.isNotEmpty)
-                  Positioned(
-                    left: LumesteadSpacing.md,
-                    right: LumesteadSpacing.md,
-                    bottom: LumesteadSpacing.md,
-                    child: Center(
-                      child: LumesteadSelectionBar(
-                        selectedCount: selectedIds.length,
-                        canWrite: canWrite,
-                        onClear: () =>
-                            ref.read(selectedMediaIdsProvider.notifier).clear(),
-                        onFavoriteSelected: () async {
-                          await ref
-                              .read(libraryControllerProvider.notifier)
-                              .favoriteIds(selectedIds);
-                          ref
-                              .read(toastQueueProvider.notifier)
-                              .show(
-                                'Updated favourites',
-                                tone: LumesteadToastTone.success,
-                              );
-                          ref.read(selectedMediaIdsProvider.notifier).clear();
-                        },
-                        onAddToAlbum: () => _openAddToAlbumSheet(
-                          context,
-                          items
-                              .where((m) => selectedIds.contains(m.id))
-                              .toList(),
-                        ),
-                        onDeleteSelected: () => _confirmDelete(
-                          context,
-                          items
-                              .where((m) => selectedIds.contains(m.id))
-                              .toList(),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (widget.timelineMode && items.isNotEmpty && !theme.isCompact)
-                  Positioned(
-                    right: LumesteadSpacing.sm,
-                    top: 140,
-                    child: _YearJumpRail(
-                      years: items
-                          .map((m) => m.capturedAt.year)
-                          .toSet()
-                          .toList(),
-                      selectedYear: _activeTimelineYear,
-                      onSelectYear: (yr) {
-                        setState(() => _activeTimelineYear = yr);
-                        final key = _yearKeys[yr];
-                        final ctx = key?.currentContext;
-                        if (ctx != null) {
-                          Scrollable.ensureVisible(
-                            ctx,
-                            duration: LumesteadMotion.effectiveDuration(
-                              context,
-                              LumesteadMotion.normal,
-                            ),
-                            curve: LumesteadMotion.standard,
-                            alignment: 0.04,
-                          );
-                        } else {
-                          ref
-                              .read(toastQueueProvider.notifier)
-                              .show('Jumped to $yr');
-                        }
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
+              );
+            }
+            if (!mounted) return;
+            await ref
+                .read(uploadQueueControllerProvider.notifier)
+                .enqueueCandidates(
+                  repo: snapshot.repository,
+                  branch: snapshot.branch,
+                  candidates: candidates,
+                  existingItems: snapshot.items,
+                  folderPrefix: 'photos/${DateTime.now().year}',
+                );
+            if (!context.mounted) return;
+            showUploadQueueSheet(context, ref);
+          },
+          child: interactive,
         );
       },
     );
@@ -705,6 +803,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           icon: LumesteadIcons.fullscreen,
           onTap: () => context.push('/viewer/${item.id}'),
         ),
+        LumesteadContextMenuAction(
+          label: 'Download Original',
+          icon: LumesteadIcons.download,
+          onTap: () => MediaActionsHelper.downloadItems(context, ref, [item]),
+        ),
+        LumesteadContextMenuAction(
+          label: 'Share',
+          icon: LumesteadIcons.share,
+          onTap: () => MediaActionsHelper.shareItem(context, ref, item),
+        ),
         if (canWrite)
           LumesteadContextMenuAction(
             label: item.isFavorite ? 'Remove Favourite' : 'Favourite',
@@ -720,6 +828,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             label: 'Add to Album',
             icon: LumesteadIcons.albums,
             onTap: () => _openAddToAlbumSheet(context, [item]),
+          ),
+        if (canWrite)
+          LumesteadContextMenuAction(
+            label: 'Rename',
+            icon: LumesteadIcons.edit,
+            onTap: () =>
+                MediaActionsHelper.showRenameDialog(context, ref, item),
+          ),
+        if (canWrite)
+          LumesteadContextMenuAction(
+            label: 'Move to Folder',
+            icon: LumesteadIcons.folder,
+            onTap: () =>
+                MediaActionsHelper.showMoveDialog(context, ref, [item]),
           ),
         LumesteadContextMenuAction(
           label: 'Select Item',
@@ -780,67 +902,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _confirmDelete(BuildContext context, List<MediaItem> targets) {
-    final theme = LumesteadTheme.of(context);
-    final requiresMassConfirm =
-        targets.length > AppConfig.massDeleteConfirmThreshold;
-
-    showLumesteadDialog<void>(
-      context: context,
-      title: 'Delete ${targets.length} file(s)?',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'This removes the selected file(s) from the current branch in a new commit. Note: Git history preserves older commits and blobs; Lumestead never rewrites history.',
-            style: theme.typography.bodyMedium,
-          ),
-          const SizedBox(height: LumesteadSpacing.sm),
-          for (final t in targets.take(5))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text('• ${t.path}', style: theme.typography.caption),
-            ),
-          if (targets.length > 5)
-            Text(
-              '…and ${targets.length - 5} more file(s)',
-              style: theme.typography.caption,
-            ),
-          if (requiresMassConfirm) ...[
-            const SizedBox(height: LumesteadSpacing.sm),
-            Text(
-              'Mass-delete safeguard active (> ${AppConfig.massDeleteConfirmThreshold} items).',
-              style: theme.typography.caption.copyWith(
-                color: theme.colors.danger,
-              ),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        LumesteadButton(
-          label: 'Cancel',
-          variant: LumesteadButtonVariant.secondary,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        LumesteadButton(
-          label: 'Delete from branch',
-          variant: LumesteadButtonVariant.danger,
-          onPressed: () async {
-            Navigator.of(context).pop();
-            final ids = targets.map((e) => e.id).toSet();
-            await ref.read(libraryControllerProvider.notifier).deleteByIds(ids);
-            ref.read(selectedMediaIdsProvider.notifier).clear();
-            ref
-                .read(toastQueueProvider.notifier)
-                .show(
-                  'Deleted ${targets.length} item(s) from branch',
-                  tone: LumesteadToastTone.warning,
-                );
-          },
-        ),
-      ],
-    );
+    MediaActionsHelper.showDeleteDialog(context, ref, targets);
   }
 
   Widget _buildLoadingSkeleton(BuildContext context) {
@@ -935,6 +997,9 @@ class _HeaderRow extends StatelessWidget {
     required this.sortOrder,
     required this.onToggleLayout,
     required this.onSortChanged,
+    this.canUpload = false,
+    this.pendingUploads = 0,
+    this.onUploadPressed,
   });
 
   final String heading;
@@ -944,6 +1009,9 @@ class _HeaderRow extends StatelessWidget {
   final GallerySortOrder sortOrder;
   final VoidCallback onToggleLayout;
   final ValueChanged<GallerySortOrder> onSortChanged;
+  final bool canUpload;
+  final int pendingUploads;
+  final VoidCallback? onUploadPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -966,9 +1034,18 @@ class _HeaderRow extends StatelessWidget {
         ),
       ],
     );
-    final controls = Row(
-      mainAxisSize: MainAxisSize.min,
+    final controls = Wrap(
+      spacing: LumesteadSpacing.xs,
+      runSpacing: LumesteadSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (canUpload && onUploadPressed != null)
+          LumesteadButton(
+            label: pendingUploads > 0 ? 'Upload ($pendingUploads)' : 'Upload',
+            leadingIcon: LumesteadIcons.upload,
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: onUploadPressed,
+          ),
         LumesteadIconButton(
           icon: layoutMode == GalleryLayoutMode.justified
               ? LumesteadIcons.gridUniform
@@ -979,7 +1056,6 @@ class _HeaderRow extends StatelessWidget {
           variant: LumesteadIconButtonVariant.tonal,
           onPressed: onToggleLayout,
         ),
-        const SizedBox(width: LumesteadSpacing.xs),
         LumesteadDropdown<GallerySortOrder>(
           label: 'Sort library',
           value: sortOrder,

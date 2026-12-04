@@ -11,11 +11,11 @@ import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
 import '../../design_system/components/lumestead_icon_button.dart';
-import '../../design_system/components/lumestead_state_view.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
+import '../library/media_actions_helper.dart';
 
 class ViewerScreen extends ConsumerStatefulWidget {
   const ViewerScreen({super.key, required this.mediaId});
@@ -164,14 +164,24 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                         setState(() => _showInspector = !_showInspector);
                       }
                     },
-                    onDownload: () {
-                      ref
-                          .read(toastQueueProvider.notifier)
-                          .show(
-                            'Prepared ${item.fileName} (${item.sizeFormatted})',
-                            tone: LumesteadToastTone.info,
-                          );
-                    },
+                    onDownload: () =>
+                        MediaActionsHelper.downloadItems(context, ref, [item]),
+                    onShare: () =>
+                        MediaActionsHelper.shareItem(context, ref, item),
+                    onRename: canWrite
+                        ? () => MediaActionsHelper.showRenameDialog(
+                            context,
+                            ref,
+                            item,
+                          )
+                        : null,
+                    onMove: canWrite
+                        ? () => MediaActionsHelper.showMoveDialog(
+                            context,
+                            ref,
+                            [item],
+                          )
+                        : null,
                     onDelete: canWrite
                         ? () => _confirmDelete(context, item)
                         : null,
@@ -487,32 +497,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   void _confirmDelete(BuildContext context, MediaItem item) {
-    final theme = LumesteadTheme.of(context);
-    showLumesteadDialog<void>(
-      context: context,
-      title: 'Delete ${item.fileName}?',
-      body: Text(
-        'Removes `${item.path}` from the current branch. Older Git history commits retain previous blobs.',
-        style: theme.typography.bodyMedium,
-      ),
-      actions: [
-        LumesteadButton(
-          label: 'Cancel',
-          variant: LumesteadButtonVariant.secondary,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        LumesteadButton(
-          label: 'Delete',
-          variant: LumesteadButtonVariant.danger,
-          onPressed: () async {
-            Navigator.of(context).pop();
-            await ref.read(libraryControllerProvider.notifier).deleteByIds({
-              item.id,
-            });
-            if (context.mounted) context.pop();
-          },
-        ),
-      ],
+    MediaActionsHelper.showDeleteDialog(
+      context,
+      ref,
+      [item],
+      onDeleted: () {
+        if (context.mounted) context.pop();
+      },
     );
   }
 }
@@ -527,6 +518,9 @@ class _ViewerTopBar extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onToggleInspector,
     required this.onDownload,
+    required this.onShare,
+    this.onRename,
+    this.onMove,
     required this.onDelete,
   });
 
@@ -538,6 +532,9 @@ class _ViewerTopBar extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final VoidCallback onToggleInspector;
   final VoidCallback onDownload;
+  final VoidCallback onShare;
+  final VoidCallback? onRename;
+  final VoidCallback? onMove;
   final VoidCallback? onDelete;
 
   @override
@@ -593,6 +590,23 @@ class _ViewerTopBar extends StatelessWidget {
             tooltip: 'Download original',
             onPressed: onDownload,
           ),
+          LumesteadIconButton(
+            icon: LumesteadIcons.share,
+            tooltip: 'Share',
+            onPressed: onShare,
+          ),
+          if (!theme.isCompact && onRename != null)
+            LumesteadIconButton(
+              icon: LumesteadIcons.edit,
+              tooltip: 'Rename',
+              onPressed: onRename,
+            ),
+          if (!theme.isCompact && onMove != null)
+            LumesteadIconButton(
+              icon: LumesteadIcons.folder,
+              tooltip: 'Move to folder',
+              onPressed: onMove,
+            ),
           LumesteadIconButton(
             icon: LumesteadIcons.info,
             tooltip: 'Info & EXIF (I)',

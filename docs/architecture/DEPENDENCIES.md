@@ -35,6 +35,9 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | `path` | `1.9.1` | Cross-platform path joins for local thumbnail cache | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/path` (2026-12-04) |
 | `path_provider` | `2.1.6` | OS cache & app support paths (behind platform adapter) | Win, And, iOS | BSD-3-Clause | `pub.dev/packages/path_provider` (2026-12-04) |
 | `intl` | `^0.20.2` | Date/timeline formatting and number localization | All (Pure Dart) | BSD-3-Clause | `pub.dev/packages/intl` (2026-12-04) |
+| `file_selector` | `^1.1.0` | Native/web file picker & save-as location dialogs | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/file_selector` (2026-12-05) |
+| `share_plus` | `^13.3.1` | OS native share sheet for photos & videos | Win, And, iOS, Web | BSD-3-Clause | `pub.dev/packages/share_plus` (2026-12-05) |
+| `desktop_drop` | `^0.8.4` | Drag-and-drop file ingestion target across desktop & mobile | Win, And, iOS, Web | MIT | `pub.dev/packages/desktop_drop` (2026-12-05) |
 
 ## 3. GitHub API Limits & Policies Verified (`docs.github.com`, 2026-12-04)
 

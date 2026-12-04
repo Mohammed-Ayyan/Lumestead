@@ -131,6 +131,53 @@ enum ThumbnailSize {
   final int maxEdgePx;
 }
 
+@immutable
+class UploadBatchEntry {
+  const UploadBatchEntry({
+    required this.targetPath,
+    required this.bytes,
+    this.thumbnailWebpBytes,
+    this.width = 0,
+    this.height = 0,
+    this.capturedAt,
+    this.isVideo = false,
+  });
+
+  final String targetPath;
+  final Uint8List bytes;
+  final Uint8List? thumbnailWebpBytes;
+  final int width;
+  final int height;
+  final DateTime? capturedAt;
+  final bool isVideo;
+}
+
+@immutable
+class UploadCommitReceipt {
+  const UploadCommitReceipt({
+    required this.commitSha,
+    required this.parentCommitSha,
+    required this.uploadedItems,
+  });
+
+  final String commitSha;
+  final String parentCommitSha;
+  final List<MediaItem> uploadedItems;
+}
+
+@immutable
+class DeleteCommitReceipt {
+  const DeleteCommitReceipt({
+    required this.commitSha,
+    required this.parentCommitSha,
+    required this.deletedItems,
+  });
+
+  final String commitSha;
+  final String parentCommitSha;
+  final List<MediaItem> deletedItems;
+}
+
 /// Abstract backend storage contract.
 ///
 /// Rule A3: UI and view-models strictly depend on this interface. GitHub is the
@@ -177,6 +224,14 @@ abstract interface class StorageProvider {
     required List<MediaItem> items,
   });
 
+  Future<UploadCommitReceipt> uploadBatch({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required List<UploadBatchEntry> entries,
+    String? commitMessage,
+    void Function(int completed, int total)? onProgress,
+  });
+
   Future<MediaItem> renameItem({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
@@ -184,9 +239,21 @@ abstract interface class StorageProvider {
     required String newFileName,
   });
 
-  Future<void> deleteItems({
+  Future<List<MediaItem>> moveItems({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required Map<MediaItem, String> destinationPathsByItem,
+  });
+
+  Future<DeleteCommitReceipt> deleteItems({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
     required List<MediaItem> items,
+  });
+
+  Future<void> undoDeleteCommit({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required DeleteCommitReceipt receipt,
   });
 }

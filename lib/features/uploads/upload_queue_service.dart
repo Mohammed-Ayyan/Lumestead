@@ -24,7 +24,12 @@ class UploadQueueItem {
     required this.status,
     this.progress = 0,
     this.errorMessage,
+    this.warningMessage,
+    this.localSourcePath,
     this.has50MiBWarning = false,
+    this.stripGps = true,
+    this.commitThumb = false,
+    this.retryCount = 0,
   });
 
   final String id;
@@ -35,23 +40,39 @@ class UploadQueueItem {
   final UploadItemStatus status;
   final double progress;
   final String? errorMessage;
+  final String? warningMessage;
+  final String? localSourcePath;
   final bool has50MiBWarning;
+  final bool stripGps;
+  final bool commitThumb;
+  final int retryCount;
 
   UploadQueueItem copyWith({
+    String? targetPath,
+    int? sizeBytes,
+    String? gitBlobSha1,
     UploadItemStatus? status,
     double? progress,
     String? errorMessage,
+    String? warningMessage,
+    bool? has50MiBWarning,
+    int? retryCount,
   }) {
     return UploadQueueItem(
       id: id,
-      targetPath: targetPath,
+      targetPath: targetPath ?? this.targetPath,
       fileName: fileName,
-      sizeBytes: sizeBytes,
-      gitBlobSha1: gitBlobSha1,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      gitBlobSha1: gitBlobSha1 ?? this.gitBlobSha1,
       status: status ?? this.status,
       progress: progress ?? this.progress,
       errorMessage: errorMessage ?? this.errorMessage,
-      has50MiBWarning: has50MiBWarning,
+      warningMessage: warningMessage ?? this.warningMessage,
+      localSourcePath: localSourcePath,
+      has50MiBWarning: has50MiBWarning ?? this.has50MiBWarning,
+      stripGps: stripGps,
+      commitThumb: commitThumb,
+      retryCount: retryCount ?? this.retryCount,
     );
   }
 }

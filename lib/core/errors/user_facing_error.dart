@@ -10,7 +10,13 @@ enum LumesteadErrorKind {
   suspended,
   revoked,
   permission,
+  managementPermissionRequired,
   repoDeleted,
+  archivedRepo,
+  protectedBranch,
+  conflict,
+  fileTooLarge,
+  quotaExceeded,
   samlSso,
   githubOutage,
   missingClientId,
@@ -116,10 +122,58 @@ class LumesteadUserError {
         return LumesteadUserError(
           kind: kind,
           title: 'Permission needed for this repository',
-          message: 'GitHub did not allow reading this repository. Confirm the Lumestead app has access to it on GitHub.',
+          message: 'GitHub did not allow this repository action. Confirm the Lumestead app has access to it on GitHub.',
           primaryFixLabel: 'Review repository access',
           fixUrl: Uri.parse('https://github.com/settings/installations'),
           secondaryFixLabel: 'Choose another repository',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.managementPermissionRequired:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Enable editing to make repository changes',
+          message: 'Browsing uses a read-only connection by default. Authorize Management Mode in Settings to upload, rename, organize, or delete files.',
+          primaryFixLabel: 'Open Settings',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.archivedRepo:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'This repository is archived (read-only)',
+          message: 'Archived repositories on GitHub cannot accept new uploads or edits. Unarchive it on GitHub or choose another repository.',
+          primaryFixLabel: 'Choose another repository',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.protectedBranch:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Branch protection blocked this change',
+          message: 'GitHub prevented committing directly to this protected branch. Choose a writable branch or adjust branch rules on GitHub.',
+          primaryFixLabel: 'Review branch rules',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.conflict:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Another device updated this branch',
+          message: 'Changes were pushed to GitHub while Lumestead was committing. Review and retry with the latest repository state.',
+          primaryFixLabel: 'Refresh & retry',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.fileTooLarge:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'File exceeds GitHub’s 100 MiB file limit',
+          message: 'GitHub rejects individual files of 100 MiB or larger. Compress or skip oversized files before uploading.',
+          primaryFixLabel: 'Skip oversized files',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.quotaExceeded:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Repository storage quota reached',
+          message: 'GitHub reported a repository size or storage quota limit. Free space or use a separate repository for new photos.',
+          primaryFixLabel: 'View repositories',
           technicalDetails: safeDetails,
         );
       case LumesteadErrorKind.repoDeleted:
@@ -180,6 +234,53 @@ class LumesteadUserError {
     if (lower.contains('missing github app client id')) {
       return fromKind(
         LumesteadErrorKind.missingClientId,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('read-only preview') ||
+        lower.contains('management mode')) {
+      return fromKind(
+        LumesteadErrorKind.managementPermissionRequired,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('archived')) {
+      return fromKind(
+        LumesteadErrorKind.archivedRepo,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('protected')) {
+      return fromKind(
+        LumesteadErrorKind.protectedBranch,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('concurrently') ||
+        lower.contains('fast forward') ||
+        statusCode == 409) {
+      return fromKind(
+        LumesteadErrorKind.conflict,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (statusCode == 413 ||
+        lower.contains('100 mib') ||
+        lower.contains('too large')) {
+      return fromKind(
+        LumesteadErrorKind.fileTooLarge,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('quota') || lower.contains('repository size')) {
+      return fromKind(
+        LumesteadErrorKind.quotaExceeded,
         appSlug: appSlug,
         details: raw,
       );

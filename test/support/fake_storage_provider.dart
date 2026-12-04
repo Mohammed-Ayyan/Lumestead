@@ -342,6 +342,34 @@ class FakeStorageProvider implements StorageProvider {
   }
 
   @override
+  Future<UploadCommitReceipt> uploadBatch({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required List<UploadBatchEntry> entries,
+    String? commitMessage,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    _assertWritable();
+    final created = <MediaItem>[];
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      final item = await uploadMedia(
+        repo: repo,
+        branch: branch,
+        targetPath: entry.targetPath,
+        bytes: entry.bytes,
+      );
+      created.add(item);
+      onProgress?.call(i + 1, entries.length);
+    }
+    return UploadCommitReceipt(
+      commitSha: 'fake-commit-${created.length}',
+      parentCommitSha: branch.headCommitSha,
+      uploadedItems: created,
+    );
+  }
+
+  @override
   Future<MediaItem> renameItem({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
@@ -367,7 +395,31 @@ class FakeStorageProvider implements StorageProvider {
   }
 
   @override
-  Future<void> deleteItems({
+  Future<List<MediaItem>> moveItems({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required Map<MediaItem, String> destinationPathsByItem,
+  }) async {
+    _assertWritable();
+    final items = _repoItems[repo.id];
+    if (items == null) return destinationPathsByItem.keys.toList();
+    final moved = <MediaItem>[];
+    for (final entry in destinationPathsByItem.entries) {
+      final idx = items.indexWhere((e) => e.id == entry.key.id);
+      final fileName = entry.value.split('/').last;
+      final updated = entry.key.copyWith(
+        path: entry.value,
+        fileName: fileName,
+        title: fileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+      );
+      if (idx != -1) items[idx] = updated;
+      moved.add(updated);
+    }
+    return moved;
+  }
+
+  @override
+  Future<DeleteCommitReceipt> deleteItems({
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
     required List<MediaItem> items,
@@ -375,6 +427,26 @@ class FakeStorageProvider implements StorageProvider {
     _assertWritable();
     final ids = items.map((e) => e.id).toSet();
     _repoItems[repo.id]?.removeWhere((m) => ids.contains(m.id));
+    return DeleteCommitReceipt(
+      commitSha: 'fake-del-${DateTime.now().millisecondsSinceEpoch}',
+      parentCommitSha: branch.headCommitSha,
+      deletedItems: List.unmodifiable(items),
+    );
+  }
+
+  @override
+  Future<void> undoDeleteCommit({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required DeleteCommitReceipt receipt,
+  }) async {
+    _assertWritable();
+    final list = _repoItems.putIfAbsent(repo.id, () => []);
+    for (final item in receipt.deletedItems) {
+      if (!list.any((e) => e.id == item.id)) {
+        list.insert(0, item);
+      }
+    }
   }
 
   Future<MediaItem> uploadMedia({
