@@ -16,6 +16,7 @@ import '../design_system/tokens/lumestead_typography.dart';
 import '../features/albums/albums_screen.dart';
 import '../features/component_catalogue/component_catalogue_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/onboarding/connect_flow_state.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/repositories/repositories_sheet.dart';
 import '../features/settings/settings_screen.dart';
@@ -109,6 +110,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         builder: (_, _) => const OnboardingScreen(),
       ),
+      if (!(AppConfig.isHostedPreviewMode && kIsWeb))
+        GoRoute(
+          parentNavigatorKey: _rootNavigatorKey,
+          path: '/enable-editing',
+          builder: (_, _) =>
+              const OnboardingScreen(mode: ConnectAppMode.management),
+        ),
       ShellRoute(
         navigatorKey: _shellNavigatorKey,
         builder: (context, state, child) {

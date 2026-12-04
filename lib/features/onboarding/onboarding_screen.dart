@@ -29,9 +29,14 @@ import 'connect_flow_state.dart';
 ///
 /// End users never see Client IDs, env files, tokens, or terminal steps.
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({super.key, this.initialStepOverride});
+  const OnboardingScreen({
+    super.key,
+    this.initialStepOverride,
+    this.mode = ConnectAppMode.readOnly,
+  });
 
   final ConnectStep? initialStepOverride;
+  final ConnectAppMode mode;
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -50,6 +55,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _installPollAttempt = 0;
   AppLifecycleListener? _lifecycleListener;
 
+  bool get _isManagement => widget.mode == ConnectAppMode.management;
+
+  AuthController get _authNotifier => _isManagement
+      ? ref.read(managementAuthControllerProvider.notifier)
+      : ref.read(authControllerProvider.notifier);
+
   @override
   void initState() {
     super.initState();
@@ -59,7 +70,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final auth = ref.read(authControllerProvider);
+      final auth = _isManagement
+          ? ref.read(managementAuthControllerProvider)
+          : ref.read(authControllerProvider);
       if (auth.status == AuthStatus.authorizing &&
           auth.challengeExpiresAt != null) {
         setState(() {});
@@ -75,12 +88,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
+  void _invalidateActiveInspections() {
+    if (_isManagement) {
+      ref.invalidate(managementInstallationInspectionProvider);
+    } else {
+      ref.invalidate(installationInspectionProvider);
+    }
+    ref.invalidate(repositoriesProvider);
+  }
+
   void _handleWindowRegainedFocus() {
     if (!mounted) return;
-    final auth = ref.read(authControllerProvider);
+    final auth = _isManagement
+        ? ref.read(managementAuthControllerProvider)
+        : ref.read(authControllerProvider);
     if (auth.isAuthenticated && _waitingForGithubInstall) {
-      ref.invalidate(installationInspectionProvider);
-      ref.invalidate(repositoriesProvider);
+      _invalidateActiveInspections();
     }
   }
 
@@ -90,10 +113,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final delay = ConnectFlowResolver.installPollDelay(_installPollAttempt++);
     _installPollTimer = Timer(delay, () {
       if (!mounted || !_waitingForGithubInstall) return;
-      final auth = ref.read(authControllerProvider);
+      final auth = _isManagement
+          ? ref.read(managementAuthControllerProvider)
+          : ref.read(authControllerProvider);
       if (!auth.isAuthenticated) return;
-      ref.invalidate(installationInspectionProvider);
-      ref.invalidate(repositoriesProvider);
+      _invalidateActiveInspections();
       _scheduleInstallPoll();
     });
   }
@@ -113,6 +137,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
     if (isHostedWeb) {
+      if (_isManagement) {
+        ref
+            .read(toastQueueProvider.notifier)
+            .show(
+              'Hosted web preview is permanently read-only.',
+              tone: LumesteadToastTone.info,
+            );
+        return;
+      }
       if (AppConfig.authBrokerUrl.trim().isEmpty) {
         ref
             .read(toastQueueProvider.notifier)
@@ -129,11 +162,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
 
-    final clientId = ref.read(githubClientIdProvider).trim();
+    final clientId = _isManagement
+        ? ref.read(managementClientIdProvider).trim()
+        : ref.read(githubClientIdProvider).trim();
     if (clientId.isEmpty) {
       return; // Renders developer-facing missingClientId error
     }
-    await ref.read(authControllerProvider.notifier).startNativeDeviceFlow();
+    await _authNotifier.startNativeDeviceFlow();
   }
 
   Future<void> _openGithubUrl(Uri url) async {
@@ -141,7 +176,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _openInstallPermissions() async {
-    final slug = ref.read(githubAppSlugProvider);
+    final slug = _isManagement
+        ? ref.read(managementAppSlugProvider)
+        : ref.read(githubAppSlugProvider);
     final url = ConnectFlowResolver.buildInstallAppUri(slug);
     setState(() {
       _waitingForGithubInstall = true;
@@ -195,8 +232,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _finishOnboarding() {
     _stopInstallPolling();
-    ref.read(onboardingCompletedProvider.notifier).complete();
-    context.go('/');
+    if (!_isManagement) {
+      ref.read(onboardingCompletedProvider.notifier).complete();
+    }
+    context.go(_isManagement ? '/settings' : '/');
   }
 
   ConnectStep _effectiveStep({
@@ -208,7 +247,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (widget.initialStepOverride != null && !_userInitiatedSignIn) {
       return widget.initialStepOverride!;
     }
-    if (!auth.isAuthenticated && _stepBackToAccount && !auth.isAuthenticated) {
+    if (!_isManagement && !auth.isAuthenticated && _stepBackToAccount) {
       return ConnectStep.account;
     }
     final resolved = ConnectFlowResolver.resolveStep(
@@ -219,6 +258,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           : ref.watch(selectedRepoOverrideProvider),
       hasCompletedOnboarding: onboarded,
       userInitiatedSignIn: _userInitiatedSignIn,
+      mode: widget.mode,
     );
     return resolved;
   }
@@ -229,10 +269,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final colors = theme.colors;
     final isDark = theme.isDark;
     final brightness = ref.watch(brightnessProvider);
-    final authState = ref.watch(authControllerProvider);
-    final clientId = ref.watch(githubClientIdProvider);
-    final appSlug = ref.watch(githubAppSlugProvider);
-    final inspectionAsync = ref.watch(installationInspectionProvider);
+    final authState = _isManagement
+        ? ref.watch(managementAuthControllerProvider)
+        : ref.watch(authControllerProvider);
+    final clientId = _isManagement
+        ? ref.watch(managementClientIdProvider)
+        : ref.watch(githubClientIdProvider);
+    final appSlug = _isManagement
+        ? ref.watch(managementAppSlugProvider)
+        : ref.watch(githubAppSlugProvider);
+    final inspectionAsync = _isManagement
+        ? ref.watch(managementInstallationInspectionProvider)
+        : ref.watch(installationInspectionProvider);
     final inspection = inspectionAsync.value;
     final selectedOverride = ref.watch(selectedRepoOverrideProvider);
     final activeRepo = ref.watch(activeRepositoryProvider);
@@ -274,7 +322,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
               child: Row(
                 children: [
-                  Text(AppConfig.appName, style: theme.typography.displayHero),
+                  if (_isManagement)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        right: LumesteadSpacing.xs,
+                      ),
+                      child: LumesteadIconButton(
+                        icon: LumesteadIcons.back,
+                        tooltip: 'Back to settings',
+                        onPressed: () {
+                          _stopInstallPolling();
+                          context.go('/settings');
+                        },
+                      ),
+                    ),
+                  Text(
+                    _isManagement
+                        ? '${AppConfig.appName} · Editing'
+                        : AppConfig.appName,
+                    style: theme.typography.displayHero,
+                  ),
                   const Spacer(),
                   if (authState.isAuthenticated)
                     Padding(
@@ -323,6 +390,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       ConnectStep.signIn => _SignInStepView(
                         authState: authState,
+                        isManagement: _isManagement,
                         clientIdMissing:
                             clientId.trim().isEmpty &&
                             !(AppConfig.isHostedPreviewMode && kIsWeb),
@@ -345,9 +413,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               );
                         },
                         onCancel: () {
-                          ref
-                              .read(authControllerProvider.notifier)
-                              .cancelDeviceFlow();
+                          _authNotifier.cancelDeviceFlow();
+                          if (_isManagement) {
+                            context.go('/settings');
+                            return;
+                          }
                           setState(() {
                             _userInitiatedSignIn = false;
                             _stepBackToAccount = true;
@@ -361,14 +431,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         waitingForGithub: _waitingForGithubInstall,
                         onOpenPermissions: _openInstallPermissions,
                         onCreatePrivateRepo: _openCreatePrivateRepo,
-                        onRefreshNow: () {
-                          ref.invalidate(installationInspectionProvider);
-                          ref.invalidate(repositoriesProvider);
-                        },
+                        onRefreshNow: _invalidateActiveInspections,
                         onOpenFixUrl: _openGithubUrl,
-                        onSignOut: () => ref
-                            .read(authControllerProvider.notifier)
-                            .disconnect(),
+                        onSignOut: () => _authNotifier.disconnect(),
                       ),
                       ConnectStep.chooseRepository => _ChooseRepositoryStepView(
                         repos: inspection?.repositories ?? const [],
@@ -386,6 +451,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       ConnectStep.done => _DoneStepView(
                         repo: selectedOverride ?? activeRepo,
+                        isManagement: _isManagement,
                         onOpenInstallations: () => _openGithubUrl(
                           Uri.parse(
                             'https://github.com/settings/installations',
@@ -652,6 +718,7 @@ class _AccountWelcomeView extends StatelessWidget {
 class _SignInStepView extends StatelessWidget {
   const _SignInStepView({
     required this.authState,
+    this.isManagement = false,
     required this.clientIdMissing,
     required this.appSlug,
     required this.onStartSignIn,
@@ -662,6 +729,7 @@ class _SignInStepView extends StatelessWidget {
   });
 
   final AuthState authState;
+  final bool isManagement;
   final bool clientIdMissing;
   final String appSlug;
   final VoidCallback onStartSignIn;
@@ -706,11 +774,16 @@ class _SignInStepView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Sign in with GitHub', style: theme.typography.displayHero),
+          Text(
+            isManagement ? 'Enable repository editing' : 'Sign in with GitHub',
+            style: theme.typography.displayHero,
+          ),
           const SizedBox(height: LumesteadSpacing.xs),
           Text(
             isHostedWeb
                 ? 'Continue to GitHub in your browser to open a read-only preview session.'
+                : isManagement
+                ? 'Authorize the Lumestead Management GitHub App to grant read & write Contents permission for uploads, albums, renames, and deletions.'
                 : 'Copy your one-time verification code below, open GitHub, and enter the code to connect.',
             style: theme.typography.bodyMedium.copyWith(
               color: colors.textSecondary,
@@ -1072,12 +1145,14 @@ class _ChooseRepositoryStepView extends StatelessWidget {
 class _DoneStepView extends StatelessWidget {
   const _DoneStepView({
     required this.repo,
+    this.isManagement = false,
     required this.onOpenInstallations,
     required this.onChangeRepo,
     required this.onFinish,
   });
 
   final RepositoryDescriptor? repo;
+  final bool isManagement;
   final VoidCallback onOpenInstallations;
   final VoidCallback onChangeRepo;
   final VoidCallback onFinish;
@@ -1093,10 +1168,15 @@ class _DoneStepView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('You are all set', style: theme.typography.displayHero),
+          Text(
+            isManagement ? 'Editing enabled' : 'You are all set',
+            style: theme.typography.displayHero,
+          ),
           const SizedBox(height: LumesteadSpacing.xs),
           Text(
-            'Lumestead is connected to ${friendlyLibraryLabel(repoName)} ($repoName).',
+            isManagement
+                ? 'Lumestead can now upload, organize, rename, and delete photos in ${friendlyLibraryLabel(repoName)} ($repoName).'
+                : 'Lumestead is connected to ${friendlyLibraryLabel(repoName)} ($repoName).',
             style: theme.typography.bodyMedium.copyWith(
               color: colors.textSecondary,
             ),
@@ -1118,9 +1198,13 @@ class _DoneStepView extends StatelessWidget {
                 ),
                 const SizedBox(height: LumesteadSpacing.xs),
                 Text(
-                  '• Read-only access to images, videos, folders, and `.lumestead/` album metadata inside $repoName.\n'
-                  '• Lumestead never deletes files, modifies history, or changes a private repository to public.\n'
-                  '• You can remove access anytime at github.com/settings/installations.',
+                  isManagement
+                      ? '• Read & write access to Contents inside $repoName (no workflows, PRs, webhooks, or repo admin).\n'
+                            '• Lumestead never changes a private repository to public and guards mass deletes.\n'
+                            '• You can disable editing in Settings or remove access at github.com/settings/installations.'
+                      : '• Read-only access to images, videos, folders, and `.lumestead/` album metadata inside $repoName.\n'
+                            '• Lumestead never deletes files, modifies history, or changes a private repository to public.\n'
+                            '• You can remove access anytime at github.com/settings/installations.',
                   style: theme.typography.caption,
                 ),
                 const SizedBox(height: LumesteadSpacing.sm),
@@ -1139,7 +1223,7 @@ class _DoneStepView extends StatelessWidget {
             runSpacing: LumesteadSpacing.sm,
             children: [
               LumesteadButton(
-                label: 'Open my library',
+                label: isManagement ? 'Back to settings' : 'Open my library',
                 leadingIcon: LumesteadIcons.check,
                 onPressed: onFinish,
               ),

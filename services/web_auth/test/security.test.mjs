@@ -45,7 +45,7 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
     sessionSecret: secret,
     allowedOrigin: 'http://localhost:8080',
     maxThumbBytes: 64,
-    rateLimitMaxPerMinute: 12,
+    rateLimitMaxPerMinute: 25,
     fetchImpl: async (url) => {
       if (String(url).includes('/login/oauth/access_token')) {
         return new Response(JSON.stringify({ access_token: 'ghu_test_token_12345678', expires_in: 28800 }), {
@@ -112,9 +112,21 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
     assert.equal(okGh.status, 200);
     assert.equal(okGh.headers.get('x-ratelimit-remaining'), '4999');
 
-    // 6. Write methods rejected
+    // 6. Write methods rejected across API & GitHub proxy routes
     const putResp = await fetch(`${base}/api/repos`, { method: 'PUT' });
     assert.equal(putResp.status, 405);
+    for (const writeMethod of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const writeGhResp = await fetch(`${base}/api/github/repos/a/b/git/blobs`, {
+        method: writeMethod,
+        headers: { Cookie: setCookie.split(';')[0] },
+      });
+      assert.equal(writeGhResp.status, 405, `Expected 405 for ${writeMethod} on proxy`);
+    }
+    const gitBlobsGet = await fetch(`${base}/api/github/repos/a/b/git/blobs`, {
+      method: 'GET',
+      headers: { Cookie: setCookie.split(';')[0] },
+    });
+    assert.equal(gitBlobsGet.status, 403);
 
     // 7. CSRF origin mismatch rejected
     const csrfResp = await fetch(`${base}/auth/logout`, {
@@ -136,7 +148,7 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
 
     // 9. Rate limiting triggers 429 cleanly
     let saw429 = false;
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 30; i++) {
       const r = await fetch(`${base}/healthz`);
       if (r.status === 429) {
         saw429 = true;

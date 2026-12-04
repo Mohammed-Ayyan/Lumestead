@@ -33,6 +33,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   late final TextEditingController _customClientIdController;
   late final TextEditingController _customSlugController;
+  late final TextEditingController _customMgmtClientIdController;
+  late final TextEditingController _customMgmtSlugController;
 
   @override
   void initState() {
@@ -43,12 +45,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _customSlugController = TextEditingController(
       text: ref.read(githubAppSlugProvider),
     );
+    _customMgmtClientIdController = TextEditingController(
+      text: ref.read(managementClientIdProvider),
+    );
+    _customMgmtSlugController = TextEditingController(
+      text: ref.read(managementAppSlugProvider),
+    );
   }
 
   @override
   void dispose() {
     _customClientIdController.dispose();
     _customSlugController.dispose();
+    _customMgmtClientIdController.dispose();
+    _customMgmtSlugController.dispose();
     super.dispose();
   }
 
@@ -90,6 +100,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final activeRepo = ref.watch(activeRepositoryProvider);
     final capabilities = ref.watch(storageProvider).capabilities;
     final authState = ref.watch(authControllerProvider);
+    const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
+    final managementAuth = isHostedWeb
+        ? const AuthState.unauthenticated()
+        : ref.watch(managementAuthControllerProvider);
     final stripLocationExif = ref.watch(stripLocationExifProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
@@ -150,6 +164,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: LumesteadSpacing.lg),
+              _SettingsSection(
+                title: 'Editing & Repository Writes',
+                children: [
+                  if (isHostedWeb)
+                    const _SettingsTile(
+                      title: 'Hosted Web Preview Is Read-Only',
+                      subtitle: 'Uploads, albums, renames, and deletions are disabled on the hosted web app. Install Lumestead on Windows, Android, or iOS to edit repositories.',
+                    )
+                  else
+                    _SettingsTile(
+                      title: managementAuth.isAuthenticated
+                          ? 'Editing Enabled (@${managementAuth.accountLogin ?? 'connected'})'
+                          : 'Read-Only Browsing Active',
+                      subtitle: managementAuth.isAuthenticated
+                          ? 'Management Mode session is authorized for uploads, albums, renames, and deletions. Disabling editing keeps read-only browsing intact.'
+                          : 'Authorize the separate Lumestead Management GitHub App (Contents: write) to upload photos, curate albums, rename, or delete.',
+                      trailing: managementAuth.isAuthenticated
+                          ? LumesteadButton(
+                              label: 'Disable editing',
+                              variant: LumesteadButtonVariant.secondary,
+                              onPressed: () async {
+                                await ref
+                                    .read(
+                                      managementAuthControllerProvider.notifier,
+                                    )
+                                    .disconnect();
+                                ref
+                                    .read(toastQueueProvider.notifier)
+                                    .show(
+                                      'Editing disabled. Read-only browsing stays connected.',
+                                      tone: LumesteadToastTone.info,
+                                    );
+                              },
+                            )
+                          : LumesteadButton(
+                              label: 'Enable editing',
+                              leadingIcon: LumesteadIcons.edit,
+                              onPressed: () => context.go('/enable-editing'),
+                            ),
+                    ),
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
@@ -309,6 +366,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           helperText: 'Matches github.com/apps/<slug> for repository installation links.',
                           leadingIcon: LumesteadIcons.branch,
                         ),
+                        if (!isHostedWeb) ...[
+                          const SizedBox(height: LumesteadSpacing.sm),
+                          LumesteadTextField(
+                            controller: _customMgmtClientIdController,
+                            label: 'Custom Management App Client ID',
+                            placeholder: 'Iv23li...',
+                            helperText: 'Optional override for the read/write Management GitHub App (Contents: write).',
+                            leadingIcon: LumesteadIcons.edit,
+                          ),
+                          const SizedBox(height: LumesteadSpacing.sm),
+                          LumesteadTextField(
+                            controller: _customMgmtSlugController,
+                            label: 'Custom Management App Slug',
+                            placeholder: 'lumestead-management',
+                            helperText: 'Matches github.com/apps/<slug> for Management Mode installation links.',
+                            leadingIcon: LumesteadIcons.branch,
+                          ),
+                        ],
                         const SizedBox(height: LumesteadSpacing.sm),
                         Wrap(
                           spacing: LumesteadSpacing.xs,
@@ -325,6 +400,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ref
                                     .read(githubAppSlugProvider.notifier)
                                     .setSlug(_customSlugController.text);
+                                if (!isHostedWeb) {
+                                  ref
+                                      .read(managementClientIdProvider.notifier)
+                                      .setClientId(
+                                        _customMgmtClientIdController.text,
+                                      );
+                                  ref
+                                      .read(managementAppSlugProvider.notifier)
+                                      .setSlug(_customMgmtSlugController.text);
+                                }
                                 ref
                                     .read(toastQueueProvider.notifier)
                                     .show(
@@ -343,6 +428,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ref
                                     .read(githubAppSlugProvider.notifier)
                                     .resetToOfficial();
+                                if (!isHostedWeb) {
+                                  ref
+                                      .read(managementClientIdProvider.notifier)
+                                      .resetToOfficial();
+                                  ref
+                                      .read(managementAppSlugProvider.notifier)
+                                      .resetToOfficial();
+                                  _customMgmtClientIdController.text =
+                                      AppConfig.managementClientId;
+                                  _customMgmtSlugController.text =
+                                      AppConfig.managementAppSlug;
+                                }
                                 _customClientIdController.text =
                                     AppConfig.githubClientId;
                                 _customSlugController.text =

@@ -96,21 +96,24 @@ class SingleFlightTokenCoordinator {
   SingleFlightTokenCoordinator({
     required this._storage,
     required this._onRefresh,
+    this.storageKey = defaultStorageKey,
   });
 
-  static const _storageKey = 'lumestead.github.session.v1';
+  static const defaultStorageKey = 'lumestead.github.session.v1';
+  static const managementStorageKey = 'lumestead.github.management_session.v1';
+  final String storageKey;
   final SecureStorageAdapter _storage;
   final Future<AuthSessionTokens> Function(String refreshToken) _onRefresh;
   Future<AuthSessionTokens?>? _inflightRefresh;
 
   Future<void> saveSession(AuthSessionTokens tokens) async {
-    await _storage.write(key: _storageKey, value: jsonEncode(tokens.toJson()));
+    await _storage.write(key: storageKey, value: jsonEncode(tokens.toJson()));
   }
 
-  Future<void> clearSession() => _storage.delete(key: _storageKey);
+  Future<void> clearSession() => _storage.delete(key: storageKey);
 
   Future<AuthSessionTokens?> getStoredSessionRaw() async {
-    final raw = await _storage.read(key: _storageKey);
+    final raw = await _storage.read(key: storageKey);
     if (raw == null || raw.isEmpty) return null;
     try {
       return AuthSessionTokens.fromJson(
@@ -172,9 +175,13 @@ class GitHubAuthService {
   static const String connectionsRevokeUrl =
       'https://github.com/settings/connections';
 
-  SingleFlightTokenCoordinator createCoordinator({required String clientId}) {
+  SingleFlightTokenCoordinator createCoordinator({
+    required String clientId,
+    String storageKey = SingleFlightTokenCoordinator.defaultStorageKey,
+  }) {
     return SingleFlightTokenCoordinator(
       storage: _storage,
+      storageKey: storageKey,
       onRefresh: (refreshToken) => refreshTokens(
         clientId: clientId.isNotEmpty
             ? clientId

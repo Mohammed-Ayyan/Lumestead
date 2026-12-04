@@ -140,6 +140,56 @@ final githubAppSlugProvider = NotifierProvider<GithubAppSlugNotifier, String>(
   GithubAppSlugNotifier.new,
 );
 
+class ManagementClientIdNotifier extends Notifier<String> {
+  @override
+  String build() => AppConfig.managementClientId;
+
+  void setClientId(String id) {
+    final trimmed = id.trim();
+    state = trimmed;
+    _trySetPref(ref, 'pref.custom_mgmt_client_id', trimmed);
+  }
+
+  void hydrate(String id) {
+    if (id.trim().isNotEmpty) state = id.trim();
+  }
+
+  void resetToOfficial() {
+    state = AppConfig.managementClientId;
+    _tryDeletePref(ref, 'pref.custom_mgmt_client_id');
+  }
+}
+
+final managementClientIdProvider =
+    NotifierProvider<ManagementClientIdNotifier, String>(
+      ManagementClientIdNotifier.new,
+    );
+
+class ManagementAppSlugNotifier extends Notifier<String> {
+  @override
+  String build() => AppConfig.managementAppSlug;
+
+  void setSlug(String slug) {
+    final trimmed = slug.trim();
+    state = trimmed.isEmpty ? AppConfig.managementAppSlug : trimmed;
+    _trySetPref(ref, 'pref.custom_mgmt_app_slug', trimmed);
+  }
+
+  void hydrate(String slug) {
+    if (slug.trim().isNotEmpty) state = slug.trim();
+  }
+
+  void resetToOfficial() {
+    state = AppConfig.managementAppSlug;
+    _tryDeletePref(ref, 'pref.custom_mgmt_app_slug');
+  }
+}
+
+final managementAppSlugProvider =
+    NotifierProvider<ManagementAppSlugNotifier, String>(
+      ManagementAppSlugNotifier.new,
+    );
+
 final githubAuthServiceProvider = Provider<GitHubAuthService>((ref) {
   return GitHubAuthService(
     transport: ref.watch(githubTransportProvider),
@@ -152,11 +202,24 @@ class AuthController extends Notifier<AuthState> {
   Timer? _pollTimer;
   int _autoRenewCount = 0;
 
+  @protected
+  String get coordinatorStorageKey =>
+      SingleFlightTokenCoordinator.defaultStorageKey;
+
+  @protected
+  String get activeClientId => ref.read(githubClientIdProvider);
+
+  @protected
+  String get activeAppSlug => ref.read(githubAppSlugProvider);
+
+  @protected
+  bool get isPrimarySession => true;
+
   @override
   AuthState build() {
     ref.onDispose(() => _pollTimer?.cancel());
     if (AppConfig.isHostedPreviewMode && kIsWeb) {
-      Future.microtask(restoreHostedSession);
+      if (isPrimarySession) Future.microtask(restoreHostedSession);
     } else {
       Future.microtask(restoreNativeSession);
     }
@@ -166,7 +229,10 @@ class AuthController extends Notifier<AuthState> {
   SingleFlightTokenCoordinator _coordinator() {
     return ref
         .read(githubAuthServiceProvider)
-        .createCoordinator(clientId: ref.read(githubClientIdProvider));
+        .createCoordinator(
+          clientId: activeClientId,
+          storageKey: coordinatorStorageKey,
+        );
   }
 
   Future<void> _hydratePersistedPrefs() async {
@@ -174,6 +240,8 @@ class AuthController extends Notifier<AuthState> {
       final db = ref.read(localDatabaseProvider);
       final customId = await db.getPref('pref.custom_client_id');
       final customSlug = await db.getPref('pref.custom_app_slug');
+      final customMgmtId = await db.getPref('pref.custom_mgmt_client_id');
+      final customMgmtSlug = await db.getPref('pref.custom_mgmt_app_slug');
       final repoJson = await db.getPref('pref.selected_repo');
       final branchName = await db.getPref('pref.selected_branch');
       final mediaRoot = await db.getPref('pref.media_root');
@@ -187,6 +255,12 @@ class AuthController extends Notifier<AuthState> {
       }
       if (customSlug != null && customSlug.isNotEmpty) {
         ref.read(githubAppSlugProvider.notifier).hydrate(customSlug);
+      }
+      if (customMgmtId != null && customMgmtId.isNotEmpty) {
+        ref.read(managementClientIdProvider.notifier).hydrate(customMgmtId);
+      }
+      if (customMgmtSlug != null && customMgmtSlug.isNotEmpty) {
+        ref.read(managementAppSlugProvider.notifier).hydrate(customMgmtSlug);
       }
       if (repoJson != null && repoJson.isNotEmpty) {
         final decoded = jsonDecode(repoJson) as Map<String, dynamic>;
@@ -219,8 +293,10 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> restoreNativeSession() async {
-    await _hydratePersistedPrefs();
-    if (!ref.mounted) return;
+    if (isPrimarySession) {
+      await _hydratePersistedPrefs();
+      if (!ref.mounted) return;
+    }
     try {
       final session = await _coordinator().getValidSession();
       if (!ref.mounted) return;
@@ -237,20 +313,18 @@ class AuthController extends Notifier<AuthState> {
         accountLogin: profile.login,
         accountName: profile.name,
       );
-      if (ref.read(selectedRepoOverrideProvider) != null) {
+      if (isPrimarySession && ref.read(selectedRepoOverrideProvider) != null) {
         ref.read(onboardingCompletedProvider.notifier).complete();
       }
     } on GitHubAuthException catch (e) {
       if (!ref.mounted) return;
-      final slug = ref.read(githubAppSlugProvider);
       state = AuthState(
         status: AuthStatus.reauthRequired,
         message: e.message,
-        userError: LumesteadUserError.fromException(e, appSlug: slug),
+        userError: LumesteadUserError.fromException(e, appSlug: activeAppSlug),
       );
     } catch (_) {
       if (!ref.mounted) return;
-      // Network offline: check if an existing stored session exists so cached DB browse still works
       final raw = await _coordinator().getStoredSessionRaw();
       if (!ref.mounted) return;
       if (raw != null) {
@@ -292,8 +366,8 @@ class AuthController extends Notifier<AuthState> {
   Future<void> startNativeDeviceFlow({bool renewed = false}) async {
     _pollTimer?.cancel();
     if (!renewed) _autoRenewCount = 0;
-    final clientId = ref.read(githubClientIdProvider);
-    final slug = ref.read(githubAppSlugProvider);
+    final clientId = activeClientId;
+    final slug = activeAppSlug;
     final authService = ref.read(githubAuthServiceProvider);
     try {
       final challenge = await authService.startDeviceFlow(clientId: clientId);
@@ -336,7 +410,7 @@ class AuthController extends Notifier<AuthState> {
         return;
       }
       final authService = ref.read(githubAuthServiceProvider);
-      final slug = ref.read(githubAppSlugProvider);
+      final slug = activeAppSlug;
       final res = await authService.pollDeviceToken(
         clientId: clientId,
         deviceCode: challenge.deviceCode,
@@ -410,7 +484,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _handleExpiredCode() async {
-    final slug = ref.read(githubAppSlugProvider);
+    final slug = activeAppSlug;
     if (_autoRenewCount < 3) {
       _autoRenewCount++;
       await startNativeDeviceFlow(renewed: true);
@@ -435,7 +509,7 @@ class AuthController extends Notifier<AuthState> {
   void markReauthRequired([String? message]) {
     _pollTimer?.cancel();
     _coordinator().clearSession();
-    final slug = ref.read(githubAppSlugProvider);
+    final slug = activeAppSlug;
     state = AuthState(
       status: AuthStatus.reauthRequired,
       message:
@@ -471,24 +545,68 @@ class AuthController extends Notifier<AuthState> {
   }
 }
 
+/// Separate auth controller for Phase 3 Management Mode (`Contents: write`).
+///
+/// Strictly disabled on Hosted Web Preview (`AppConfig.isHostedPreviewMode && kIsWeb`).
+/// Disabling editing clears ONLY the management session key, preserving read-only
+/// browsing, selected repository, and cached index.
+class ManagementAuthController extends AuthController {
+  @override
+  String get coordinatorStorageKey =>
+      SingleFlightTokenCoordinator.managementStorageKey;
+
+  @override
+  String get activeClientId => ref.read(managementClientIdProvider);
+
+  @override
+  String get activeAppSlug => ref.read(managementAppSlugProvider);
+
+  @override
+  bool get isPrimarySession => false;
+
+  @override
+  Future<void> disconnect() async {
+    _pollTimer?.cancel();
+    await _coordinator().clearSession();
+    state = const AuthState.unauthenticated();
+  }
+}
+
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
 
+final managementAuthControllerProvider =
+    NotifierProvider<ManagementAuthController, AuthState>(
+      ManagementAuthController.new,
+    );
+
 /// Root StorageProvider injection point: real [GitHubStorageProvider].
 final storageProvider = Provider<StorageProvider>((ref) {
+  const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
+  final mgmtAuth = isHosted
+      ? const AuthState.unauthenticated()
+      : ref.watch(managementAuthControllerProvider);
+  final useManagement = !isHosted && mgmtAuth.isAuthenticated;
+
   return GitHubStorageProvider(
     transport: ref.watch(githubTransportProvider),
-    tokenProvider: () =>
-        ref.read(authControllerProvider.notifier).getAccessToken(),
-    // Phase 2 uses the Read-Only GitHub App across all platforms; Phase 3 introduces Management App writes.
-    readOnlyPreview: AppConfig.isHostedPreviewMode && kIsWeb,
-    hostedBrokerUrl: AppConfig.isHostedPreviewMode && kIsWeb
-        ? AppConfig.authBrokerUrl
-        : '',
+    tokenProvider: () => useManagement
+        ? ref.read(managementAuthControllerProvider.notifier).getAccessToken()
+        : ref.read(authControllerProvider.notifier).getAccessToken(),
+    // Preserve hosted web read-only enforcement; native editing requires Management Mode session.
+    readOnlyPreview: isHosted || !useManagement,
+    hostedBrokerUrl: isHosted ? AppConfig.authBrokerUrl : '',
     localDb: ref.watch(localDatabaseProvider),
-    onAuthInvalidated: () =>
-        ref.read(authControllerProvider.notifier).markReauthRequired(),
+    onAuthInvalidated: () {
+      if (useManagement) {
+        ref
+            .read(managementAuthControllerProvider.notifier)
+            .markReauthRequired();
+      } else {
+        ref.read(authControllerProvider.notifier).markReauthRequired();
+      }
+    },
   );
 });
 
@@ -713,6 +831,33 @@ final installationInspectionProvider = FutureProvider<InstallationInspection>((
     activeInstallationCount: repos.isEmpty ? 0 : 1,
   );
 });
+
+final managementInstallationInspectionProvider =
+    FutureProvider<InstallationInspection>((ref) async {
+      if (AppConfig.isHostedPreviewMode && kIsWeb) {
+        return const InstallationInspection(
+          repositories: [],
+          activeInstallationCount: 0,
+        );
+      }
+      final mgmtAuth = ref.watch(managementAuthControllerProvider);
+      if (!mgmtAuth.isAuthenticated) {
+        return const InstallationInspection(
+          repositories: [],
+          activeInstallationCount: 0,
+        );
+      }
+      final provider = GitHubStorageProvider(
+        transport: ref.watch(githubTransportProvider),
+        tokenProvider: () => ref
+            .read(managementAuthControllerProvider.notifier)
+            .getAccessToken(),
+        readOnlyPreview: false,
+        hostedBrokerUrl: '',
+        localDb: ref.watch(localDatabaseProvider),
+      );
+      return provider.inspectInstallations();
+    });
 
 final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
   ref,

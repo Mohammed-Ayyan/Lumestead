@@ -27,6 +27,16 @@ class AppConfig {
     defaultValue: 'lumestead-readonly',
   );
 
+  static const String managementClientId = String.fromEnvironment(
+    'LUMESTEAD_MANAGEMENT_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  static const String managementAppSlug = String.fromEnvironment(
+    'LUMESTEAD_MANAGEMENT_APP_SLUG',
+    defaultValue: 'lumestead-management',
+  );
+
   static const String authBrokerUrl = String.fromEnvironment(
     'LUMESTEAD_GITHUB_AUTH_BROKER_URL',
     defaultValue: '',

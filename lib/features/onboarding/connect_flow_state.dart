@@ -5,11 +5,13 @@ import '../../core/errors/user_facing_error.dart';
 import '../../data/providers/github/github_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 
+enum ConnectAppMode { readOnly, management }
+
 enum ConnectStep { account, signIn, allowAccess, chooseRepository, done }
 
 /// Pure, hermetically testable state resolver for the guided zero-setup
-/// GitHub onboarding flow. Driven strictly by real state: token present?,
-/// active installation/repos present?, and repository selected?.
+/// GitHub onboarding and editing-mode connection flows. Driven strictly by real
+/// state: token present?, active installation/repos present?, repo selected?.
 class ConnectFlowResolver {
   const ConnectFlowResolver._();
 
@@ -19,9 +21,11 @@ class ConnectFlowResolver {
     required RepositoryDescriptor? selectedRepo,
     required bool hasCompletedOnboarding,
     bool userInitiatedSignIn = false,
+    ConnectAppMode mode = ConnectAppMode.readOnly,
   }) {
     if (!auth.isAuthenticated) {
-      if (auth.status == AuthStatus.authorizing ||
+      if (mode == ConnectAppMode.management ||
+          auth.status == AuthStatus.authorizing ||
           auth.status == AuthStatus.reauthRequired ||
           auth.userError != null ||
           userInitiatedSignIn) {

@@ -33,14 +33,25 @@ function writeEnvMap(filePath, entries) {
   fs.writeFileSync(filePath, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 });
 }
 
-function resolveClientId(envLocal) {
-  if (process.env.LUMESTEAD_GITHUB_CLIENT_ID) return process.env.LUMESTEAD_GITHUB_CLIENT_ID.trim();
-  if (envLocal.LUMESTEAD_GITHUB_CLIENT_ID) return envLocal.LUMESTEAD_GITHUB_CLIENT_ID.trim();
+function resolveMode(argv) {
+  const eq = argv.find((a) => a.startsWith('--mode='));
+  if (eq) return eq.slice(7).toLowerCase() === 'management' ? 'management' : 'readonly';
+  const i = argv.indexOf('--mode');
+  if (i !== -1 && argv[i + 1]) {
+    return argv[i + 1].toLowerCase() === 'management' ? 'management' : 'readonly';
+  }
+  return 'readonly';
+}
+
+function resolveClientId(envLocal, mode) {
+  const key = mode === 'management' ? 'LUMESTEAD_MANAGEMENT_CLIENT_ID' : 'LUMESTEAD_GITHUB_CLIENT_ID';
+  if (process.env[key]) return process.env[key].trim();
+  if (envLocal[key]) return envLocal[key].trim();
   for (const rel of ['env/flutter.local.json', 'env/flutter.official.json']) {
     const abs = path.join(ROOT, rel);
     if (fs.existsSync(abs)) {
       const json = JSON.parse(fs.readFileSync(abs, 'utf8'));
-      if (json.LUMESTEAD_GITHUB_CLIENT_ID) return String(json.LUMESTEAD_GITHUB_CLIENT_ID).trim();
+      if (json[key]) return String(json[key]).trim();
     }
   }
   return '';
@@ -49,10 +60,16 @@ function resolveClientId(envLocal) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
+  const mode = resolveMode(process.argv.slice(2));
+  const isMgmt = mode === 'management';
   const envLocal = parseEnvFile(ENV_LOCAL_PATH);
-  const clientId = resolveClientId(envLocal);
+  const clientId = resolveClientId(envLocal, mode);
   if (!clientId) {
-    process.stderr.write('Missing LUMESTEAD_GITHUB_CLIENT_ID. Run .\\tools\\bootstrap.ps1 setup first.\n');
+    process.stderr.write(
+      isMgmt
+        ? 'Missing LUMESTEAD_MANAGEMENT_CLIENT_ID. Run `node tools/setup_github_app.mjs --mode management` first.\n'
+        : 'Missing LUMESTEAD_GITHUB_CLIENT_ID. Run `.\\tools\\bootstrap.ps1 setup` first.\n',
+    );
     process.exit(1);
   }
 
@@ -134,11 +151,22 @@ async function main() {
 
   const nextEnv = {
     ...envLocal,
-    LUMESTEAD_GITHUB_CLIENT_ID: clientId,
-    LUMESTEAD_LIVE_USER_TOKEN: activeToken,
+    ...(isMgmt
+      ? {
+          LUMESTEAD_MANAGEMENT_CLIENT_ID: clientId,
+          LUMESTEAD_MANAGEMENT_LIVE_USER_TOKEN: activeToken,
+        }
+      : {
+          LUMESTEAD_GITHUB_CLIENT_ID: clientId,
+          LUMESTEAD_LIVE_USER_TOKEN: activeToken,
+        }),
   };
   if (activeRefresh) {
-    nextEnv.LUMESTEAD_LIVE_REFRESH_TOKEN = activeRefresh;
+    if (isMgmt) {
+      nextEnv.LUMESTEAD_MANAGEMENT_LIVE_REFRESH_TOKEN = activeRefresh;
+    } else {
+      nextEnv.LUMESTEAD_LIVE_REFRESH_TOKEN = activeRefresh;
+    }
   }
   writeEnvMap(ENV_LOCAL_PATH, nextEnv);
 
