@@ -35,6 +35,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   bool _videoMuted = true;
   double _videoElapsedSec = 0;
   Timer? _playTimer;
+  final Set<String> _enrichedIds = {};
 
   @override
   void initState() {
@@ -262,7 +263,35 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                           ),
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.all(LumesteadSpacing.lg),
-                            child: _InspectorContent(item: item),
+                            child: _InspectorContent(
+                              item: item,
+                              canWrite: canWrite,
+                              onDownload: () =>
+                                  MediaActionsHelper.downloadItems(
+                                    context,
+                                    ref,
+                                    [item],
+                                  ),
+                              onShare: () => MediaActionsHelper.shareItem(
+                                context,
+                                ref,
+                                item,
+                              ),
+                              onRename: canWrite
+                                  ? () => MediaActionsHelper.showRenameDialog(
+                                      context,
+                                      ref,
+                                      item,
+                                    )
+                                  : null,
+                              onMove: canWrite
+                                  ? () => MediaActionsHelper.showMoveDialog(
+                                      context,
+                                      ref,
+                                      [item],
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
                     ],
@@ -303,10 +332,23 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     if (!item.isVideo) {
       return LumesteadAsyncImage(
         cacheKey: '${item.blobSha}_orig',
-        bytesLoader: () => ref.read(
-          mediaBytesProvider((repo: repo, item: item, preferredSize: null))
-              .future,
-        ),
+        bytesLoader: () async {
+          final bytes = await ref.read(
+            mediaBytesProvider((repo: repo, item: item, preferredSize: null))
+                .future,
+          );
+          if (mounted &&
+              !_enrichedIds.contains(item.id) &&
+              (item.exif == null || (item.width == 0 && item.height == 0))) {
+            _enrichedIds.add(item.id);
+            unawaited(
+              ref
+                  .read(libraryControllerProvider.notifier)
+                  .enrichMetadataFromBytes(item, bytes),
+            );
+          }
+          return bytes;
+        },
         fit: BoxFit.contain,
         fallbackLabel: ext == 'HEIC' || ext == 'HEIF'
             ? '$ext preview requires OS native codec'
@@ -489,10 +531,23 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   void _openCompactInspector(BuildContext context, MediaItem item) {
+    final canWrite = ref.read(storageProvider).capabilities.canWrite;
     showLumesteadSheet<void>(
       context: context,
       title: 'Details & EXIF',
-      child: _InspectorContent(item: item),
+      child: _InspectorContent(
+        item: item,
+        canWrite: canWrite,
+        onDownload: () =>
+            MediaActionsHelper.downloadItems(context, ref, [item]),
+        onShare: () => MediaActionsHelper.shareItem(context, ref, item),
+        onRename: canWrite
+            ? () => MediaActionsHelper.showRenameDialog(context, ref, item)
+            : null,
+        onMove: canWrite
+            ? () => MediaActionsHelper.showMoveDialog(context, ref, [item])
+            : null,
+      ),
     );
   }
 
@@ -626,9 +681,21 @@ class _ViewerTopBar extends StatelessWidget {
 }
 
 class _InspectorContent extends StatelessWidget {
-  const _InspectorContent({required this.item});
+  const _InspectorContent({
+    required this.item,
+    this.canWrite = false,
+    this.onDownload,
+    this.onShare,
+    this.onRename,
+    this.onMove,
+  });
 
   final MediaItem item;
+  final bool canWrite;
+  final VoidCallback? onDownload;
+  final VoidCallback? onShare;
+  final VoidCallback? onRename;
+  final VoidCallback? onMove;
 
   @override
   Widget build(BuildContext context) {
@@ -644,7 +711,9 @@ class _InspectorContent extends StatelessWidget {
         _MetaRow(label: 'Path', value: item.path),
         _MetaRow(
           label: 'Dimensions',
-          value: '${item.width} × ${item.height} px',
+          value: item.width > 0 && item.height > 0
+              ? '${item.width} × ${item.height} px'
+              : 'Unprobed (load original)',
         ),
         _MetaRow(label: 'Size', value: item.sizeFormatted),
         _MetaRow(label: 'Git Blob SHA-1', value: item.blobSha.substring(0, 12)),
@@ -652,10 +721,10 @@ class _InspectorContent extends StatelessWidget {
           label: 'Captured',
           value: item.capturedAt.toIso8601String().split('T').first,
         ),
+        const SizedBox(height: LumesteadSpacing.md),
+        Text('Camera & Exposure', style: theme.typography.titleMedium),
+        const SizedBox(height: LumesteadSpacing.sm),
         if (exif != null) ...[
-          const SizedBox(height: LumesteadSpacing.md),
-          Text('Camera & Exposure', style: theme.typography.titleMedium),
-          const SizedBox(height: LumesteadSpacing.sm),
           _MetaRow(label: 'Camera', value: exif.cameraDisplay),
           if (exif.lensModel != null)
             _MetaRow(label: 'Lens', value: exif.lensModel!),
@@ -665,7 +734,11 @@ class _InspectorContent extends StatelessWidget {
             label: 'Location EXIF',
             value: exif.hasGpsLocation ? 'Present' : 'None / Stripped',
           ),
-        ],
+        ] else
+          Text(
+            'Camera & EXIF tags unavailable or stripped.',
+            style: theme.typography.caption,
+          ),
         if (item.license != null) ...[
           const SizedBox(height: LumesteadSpacing.md),
           Text('Attribution', style: theme.typography.titleMedium),
@@ -673,6 +746,47 @@ class _InspectorContent extends StatelessWidget {
           _MetaRow(label: 'Licence', value: item.license!),
           if (item.author != null)
             _MetaRow(label: 'Author', value: item.author!),
+        ],
+        if (onDownload != null ||
+            onShare != null ||
+            (canWrite && (onRename != null || onMove != null))) ...[
+          const SizedBox(height: LumesteadSpacing.md),
+          Text('Actions', style: theme.typography.titleMedium),
+          const SizedBox(height: LumesteadSpacing.xs),
+          Wrap(
+            spacing: LumesteadSpacing.xs,
+            runSpacing: LumesteadSpacing.xs,
+            children: [
+              if (onDownload != null)
+                LumesteadButton(
+                  label: 'Download',
+                  leadingIcon: LumesteadIcons.download,
+                  variant: LumesteadButtonVariant.secondary,
+                  onPressed: onDownload,
+                ),
+              if (onShare != null)
+                LumesteadButton(
+                  label: 'Share',
+                  leadingIcon: LumesteadIcons.share,
+                  variant: LumesteadButtonVariant.secondary,
+                  onPressed: onShare,
+                ),
+              if (canWrite && onRename != null)
+                LumesteadButton(
+                  label: 'Rename',
+                  leadingIcon: LumesteadIcons.edit,
+                  variant: LumesteadButtonVariant.secondary,
+                  onPressed: onRename,
+                ),
+              if (canWrite && onMove != null)
+                LumesteadButton(
+                  label: 'Move',
+                  leadingIcon: LumesteadIcons.folder,
+                  variant: LumesteadButtonVariant.secondary,
+                  onPressed: onMove,
+                ),
+            ],
+          ),
         ],
       ],
     );

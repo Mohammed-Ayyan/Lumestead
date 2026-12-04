@@ -15,6 +15,7 @@ import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_state_view.dart';
 import '../domain/models/album.dart';
 import '../domain/models/media_item.dart';
+import '../features/library/media_search_service.dart';
 import '../platform/file_transfer/file_transfer_adapter.dart';
 import '../platform/media_decoder/media_decoder.dart';
 import '../platform/media_decoder/pure_dart_media_decoder.dart';
@@ -1197,6 +1198,68 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     if (!ref.mounted) return;
     await refresh();
   }
+
+  /// Lazily extracts image dimensions & EXIF metadata on detail open off the
+  /// UI isolate and caches the enriched fields into Drift (`cached_media` + `media_fts`).
+  Future<void> enrichMetadataFromBytes(MediaItem item, Uint8List bytes) async {
+    if (item.isVideo) return;
+    if (item.exif != null && item.width > 0 && item.height > 0) return;
+
+    final decoder = ref.read(mediaDecoderProvider);
+    if (decoder is! PureDartMediaDecoder) return;
+    final meta = await decoder.extractMetadata(bytes, item.fileName);
+    if (!ref.mounted) return;
+
+    final hasNewDims =
+        (item.width == 0 && meta.width > 0) ||
+        (item.height == 0 && meta.height > 0);
+    if (!hasNewDims && meta.exif == null && meta.capturedAt == null) return;
+
+    final enriched = item.copyWith(
+      width: meta.width > 0 ? meta.width : item.width,
+      height: meta.height > 0 ? meta.height : item.height,
+      capturedAt: meta.capturedAt ?? item.capturedAt,
+      exif: meta.exif ?? item.exif,
+    );
+
+    final snapshot = state.value;
+    if (snapshot == null) return;
+    final updated = [
+      for (final m in snapshot.items)
+        if (m.id == item.id) enriched else m,
+    ];
+    state = AsyncData(
+      LibrarySnapshot(
+        repository: snapshot.repository,
+        branch: snapshot.branch,
+        items: updated,
+        albums: snapshot.albums,
+        syncedAt: snapshot.syncedAt,
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
+        isFromOfflineCache: snapshot.isFromOfflineCache,
+        metadataRequiresNewerReader: snapshot.metadataRequiresNewerReader,
+        minSupportedReader: snapshot.minSupportedReader,
+        metadataWarnings: snapshot.metadataWarnings,
+      ),
+    );
+
+    try {
+      final mediaRoot = ref.read(mediaRootPathProvider);
+      final cacheKey =
+          '${snapshot.repository.fullName}@${snapshot.branch.name}:$mediaRoot';
+      final db = ref.read(localDatabaseProvider);
+      await db.updateMediaItemMetadata(
+        cacheKey,
+        enriched,
+        albumNames: ParsedMediaQuery.albumNamesForItem(
+          enriched,
+          snapshot.albums,
+        ),
+      );
+    } catch (_) {
+      // No-op in headless widget tests without file-backed SQLite.
+    }
+  }
 }
 
 final libraryControllerProvider =
@@ -1257,12 +1320,41 @@ List<MediaItem> resolveAlbumItems(Album album, List<MediaItem> allItems) {
   }
 }
 
+final ftsSearchIdsProvider = FutureProvider<Set<String>?>((ref) async {
+  final snapshot = ref.watch(libraryControllerProvider).value;
+  final rawQuery = ref.watch(searchQueryProvider).trim();
+  if (snapshot == null || rawQuery.isEmpty) return null;
+  final mediaRoot = ref.watch(mediaRootPathProvider);
+  final cacheKey =
+      '${snapshot.repository.fullName}@${snapshot.branch.name}:$mediaRoot';
+  try {
+    final db = ref.read(localDatabaseProvider);
+    final ids = await db.searchMediaIds(cacheKey: cacheKey, rawQuery: rawQuery);
+    // If local DB has not yet indexed rows (e.g. hermetic test storage in widget tests),
+    // return null to fall back smoothly to synchronous parsed query matching.
+    if (ids.isEmpty) {
+      final allIndexed = await db.searchMediaIds(
+        cacheKey: cacheKey,
+        rawQuery: '',
+      );
+      if (allIndexed.isEmpty) return null;
+    }
+    return ids;
+  } catch (_) {
+    return null;
+  }
+});
+
 final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
   final snapshot = ref.watch(libraryControllerProvider).value;
   if (snapshot == null) return const [];
   final filter = ref.watch(mediaFilterProvider);
   final sort = ref.watch(gallerySortOrderProvider);
-  final query = ref.watch(searchQueryProvider).trim().toLowerCase();
+  final rawQuery = ref.watch(searchQueryProvider).trim();
+  final parsedQuery = ParsedMediaQuery.parse(rawQuery);
+  final ftsIds = rawQuery.isEmpty
+      ? null
+      : ref.watch(ftsSearchIdsProvider).value;
 
   final list = snapshot.items.where((item) {
     switch (filter) {
@@ -1276,16 +1368,15 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
         if (!item.isFavorite) return false;
     }
 
-    if (query.isNotEmpty) {
-      final hay = [
-        item.title,
-        item.fileName,
-        item.path,
-        item.exif?.cameraDisplay ?? '',
-        item.exif?.lensModel ?? '',
-        '${item.capturedAt.year}',
-      ].join(' ').toLowerCase();
-      if (!hay.contains(query)) return false;
+    if (!parsedQuery.isEmpty) {
+      if (ftsIds != null && !ftsIds.contains(item.id)) return false;
+      if (ftsIds == null) {
+        final albumNames = ParsedMediaQuery.albumNamesForItem(
+          item,
+          snapshot.albums,
+        );
+        if (!parsedQuery.matches(item, albumNames)) return false;
+      }
     }
     return true;
   }).toList();

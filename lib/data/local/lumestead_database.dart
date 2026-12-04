@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
+import '../../features/library/media_search_service.dart';
 import '../providers/storage_provider.dart';
 import 'connection.dart';
 
@@ -14,8 +15,10 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
   LumesteadLocalDatabase([QueryExecutor? executor])
     : super(executor ?? connectLumesteadDatabase());
 
+  bool _ftsAvailable = true;
+
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -90,6 +93,45 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           updated_at TEXT NOT NULL
         );
       ''');
+    await customStatement('''
+        CREATE TABLE IF NOT EXISTS media_search_docs (
+          cache_key TEXT NOT NULL,
+          id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          path TEXT NOT NULL,
+          camera TEXT NOT NULL,
+          lens TEXT NOT NULL,
+          codec TEXT NOT NULL,
+          albums_text TEXT NOT NULL,
+          capture_date TEXT NOT NULL,
+          capture_year INTEGER NOT NULL,
+          media_type TEXT NOT NULL,
+          is_favorite INTEGER NOT NULL DEFAULT 0,
+          search_blob TEXT NOT NULL,
+          PRIMARY KEY (cache_key, id)
+        );
+      ''');
+    try {
+      await customStatement('''
+        CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts5(
+          cache_key UNINDEXED,
+          media_id UNINDEXED,
+          title,
+          file_name,
+          path,
+          camera,
+          lens,
+          codec,
+          albums_text,
+          capture_year,
+          capture_date,
+          media_type
+        );
+      ''');
+    } catch (_) {
+      _ftsAvailable = false;
+    }
   }
 
   Future<void> saveRepositories(List<RepositoryDescriptor> repos) async {
@@ -162,10 +204,28 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
       await customStatement('DELETE FROM cached_media WHERE cache_key = ?', [
         cacheKey,
       ]);
+      await customStatement(
+        'DELETE FROM media_search_docs WHERE cache_key = ?',
+        [cacheKey],
+      );
+      if (_ftsAvailable) {
+        try {
+          await customStatement('DELETE FROM media_fts WHERE cache_key = ?', [
+            cacheKey,
+          ]);
+        } catch (_) {
+          _ftsAvailable = false;
+        }
+      }
       for (final m in snapshot.items) {
         await customStatement(
           'INSERT OR REPLACE INTO cached_media (cache_key, id, json_payload) VALUES (?, ?, ?)',
           [cacheKey, m.id, jsonEncode(m.toJson())],
+        );
+        await _upsertSearchRow(
+          cacheKey,
+          m,
+          ParsedMediaQuery.albumNamesForItem(m, snapshot.albums),
         );
       }
       await customStatement('DELETE FROM cached_albums WHERE cache_key = ?', [
@@ -194,11 +254,194 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
     });
   }
 
-  Future<void> updateMediaItemMetadata(String cacheKey, MediaItem item) async {
+  Future<void> updateMediaItemMetadata(
+    String cacheKey,
+    MediaItem item, {
+    List<String> albumNames = const [],
+  }) async {
     await customStatement(
       'INSERT OR REPLACE INTO cached_media (cache_key, id, json_payload) VALUES (?, ?, ?)',
       [cacheKey, item.id, jsonEncode(item.toJson())],
     );
+    await _upsertSearchRow(cacheKey, item, albumNames);
+  }
+
+  Future<void> _upsertSearchRow(
+    String cacheKey,
+    MediaItem item,
+    List<String> albumNames,
+  ) async {
+    final cam = item.exif?.cameraDisplay ?? '';
+    final lens = item.exif?.lensModel ?? '';
+    final codec = item.codec ?? '';
+    final albumsText = albumNames.join(' ');
+    final captureDate = item.capturedAt
+        .toUtc()
+        .toIso8601String()
+        .split('T')
+        .first;
+    final captureYear = item.capturedAt.year;
+    final mediaTypeStr = item.mediaType == MediaType.video ? 'video' : 'photo';
+    final blob = [
+      item.title,
+      item.fileName,
+      item.path,
+      cam,
+      lens,
+      codec,
+      albumsText,
+      captureDate,
+      '$captureYear',
+      mediaTypeStr,
+    ].join(' ').toLowerCase();
+
+    await customStatement(
+      '''
+      INSERT OR REPLACE INTO media_search_docs (
+        cache_key, id, title, file_name, path, camera, lens, codec,
+        albums_text, capture_date, capture_year, media_type, is_favorite, search_blob
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        cacheKey,
+        item.id,
+        item.title,
+        item.fileName,
+        item.path,
+        cam,
+        lens,
+        codec,
+        albumsText,
+        captureDate,
+        captureYear,
+        mediaTypeStr,
+        item.isFavorite ? 1 : 0,
+        blob,
+      ],
+    );
+
+    if (_ftsAvailable) {
+      try {
+        await customStatement(
+          'DELETE FROM media_fts WHERE cache_key = ? AND media_id = ?',
+          [cacheKey, item.id],
+        );
+        await customStatement(
+          '''
+          INSERT INTO media_fts (
+            cache_key, media_id, title, file_name, path, camera, lens, codec,
+            albums_text, capture_year, capture_date, media_type
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          [
+            cacheKey,
+            item.id,
+            item.title,
+            item.fileName,
+            item.path,
+            cam,
+            lens,
+            codec,
+            albumsText,
+            '$captureYear',
+            captureDate,
+            mediaTypeStr,
+          ],
+        );
+      } catch (_) {
+        _ftsAvailable = false;
+      }
+    }
+  }
+
+  /// Queries indexed library items using SQLite FTS5 (`media_fts`) plus
+  /// structured filters (`year:`, `camera:`, `lens:`, `album:`, `type:`, `fav:`,
+  /// `after:`, `before:`), falling back to `media_search_docs` when FTS5 is absent.
+  Future<Set<String>> searchMediaIds({
+    required String cacheKey,
+    required String rawQuery,
+  }) async {
+    final parsed = ParsedMediaQuery.parse(rawQuery);
+    if (parsed.isEmpty) {
+      final all = await customSelect(
+        'SELECT id FROM media_search_docs WHERE cache_key = ?',
+        variables: [Variable.withString(cacheKey)],
+      ).get();
+      return {for (final r in all) r.read<String>('id')};
+    }
+
+    final whereClauses = <String>['d.cache_key = ?'];
+    final vars = <Variable>[Variable.withString(cacheKey)];
+
+    if (parsed.mediaType != null) {
+      whereClauses.add('d.media_type = ?');
+      vars.add(
+        Variable.withString(
+          parsed.mediaType == MediaType.video ? 'video' : 'photo',
+        ),
+      );
+    }
+    if (parsed.favoritesOnly == true) {
+      whereClauses.add('d.is_favorite = 1');
+    }
+    if (parsed.year != null) {
+      whereClauses.add('d.capture_year = ?');
+      vars.add(Variable.withInt(parsed.year!));
+    }
+    if (parsed.cameraFilter != null) {
+      whereClauses.add('LOWER(d.camera) LIKE ?');
+      vars.add(Variable.withString('%${parsed.cameraFilter!}%'));
+    }
+    if (parsed.lensFilter != null) {
+      whereClauses.add('LOWER(d.lens) LIKE ?');
+      vars.add(Variable.withString('%${parsed.lensFilter!}%'));
+    }
+    if (parsed.albumFilter != null) {
+      whereClauses.add('LOWER(d.albums_text) LIKE ?');
+      vars.add(Variable.withString('%${parsed.albumFilter!}%'));
+    }
+    if (parsed.afterDate != null) {
+      final d = parsed.afterDate!.toUtc().toIso8601String().split('T').first;
+      whereClauses.add('d.capture_date >= ?');
+      vars.add(Variable.withString(d));
+    }
+    if (parsed.beforeDate != null) {
+      final d = parsed.beforeDate!.toUtc().toIso8601String().split('T').first;
+      whereClauses.add('d.capture_date <= ?');
+      vars.add(Variable.withString(d));
+    }
+
+    if (_ftsAvailable && parsed.freeTerms.isNotEmpty) {
+      try {
+        final ftsExpr = parsed.freeTerms
+            .map((t) => '"${t.replaceAll('"', '""')}"*')
+            .join(' AND ');
+        final ftsRows = await customSelect(
+          '''
+          SELECT d.id
+          FROM media_search_docs d
+          JOIN media_fts f
+            ON f.cache_key = d.cache_key AND f.media_id = d.id
+          WHERE ${whereClauses.join(' AND ')}
+            AND media_fts MATCH ?
+          ''',
+          variables: [...vars, Variable.withString(ftsExpr)],
+        ).get();
+        return {for (final r in ftsRows) r.read<String>('id')};
+      } catch (_) {
+        // Fall back safely to LIKE search if punctuation/FTS5 unavailable.
+      }
+    }
+
+    for (final term in parsed.freeTerms) {
+      whereClauses.add('d.search_blob LIKE ?');
+      vars.add(Variable.withString('%$term%'));
+    }
+    final rows = await customSelect(
+      'SELECT d.id FROM media_search_docs d WHERE ${whereClauses.join(' AND ')}',
+      variables: vars,
+    ).get();
+    return {for (final r in rows) r.read<String>('id')};
   }
 
   Future<LibrarySnapshot?> loadLibrarySnapshot({
@@ -357,6 +600,12 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
       await customStatement('DELETE FROM cached_media');
       await customStatement('DELETE FROM cached_albums');
       await customStatement('DELETE FROM upload_queue');
+      await customStatement('DELETE FROM media_search_docs');
+      if (_ftsAvailable) {
+        try {
+          await customStatement('DELETE FROM media_fts');
+        } catch (_) {}
+      }
     });
   }
 }

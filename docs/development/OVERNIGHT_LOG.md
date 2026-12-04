@@ -30,3 +30,9 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`72 passed, 5 skipped`).
 - **Blocked:** None.
 - **Next:** Milestone 5 — Real SQLite FTS search & lazy EXIF detail caching.
+
+### Milestone 5 — Real SQLite FTS5 Search & Lazy Cached EXIF (2026-12-05T03:03:20+05:30)
+- **Done:** Upgraded `LumesteadLocalDatabase` (`schemaVersion => 3`) with `media_search_docs` and FTS5 `media_fts` virtual table indexing title, filename, path, camera make/model, lens, codec, album names, year, capture date, and media type, plus fallback to `LIKE` if FTS5 is absent. Created `ParsedMediaQuery` (`lib/features/library/media_search_service.dart`) supporting free-text and structured tokens (`camera:`, `lens:`, `album:`, `type:`, `year:`, `fav:`, `after:`, `before:`). Wired `ftsSearchIdsProvider` + `LibraryController.enrichMetadataFromBytes` (lazy isolate EXIF & dimension extraction cached into Drift + `media_fts`), updated Viewer `_InspectorContent` with lazy extraction trigger, quick actions, and explicit EXIF-unavailable notice. Added `test/data/sqlite_fts_search_test.dart`.
+- **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`74 passed, 5 skipped`).
+- **Blocked:** None.
+- **Next:** Milestone 6 — Real Video Playback via `media_kit` behind `VideoPlayerEngine` (`ADR-005`).
