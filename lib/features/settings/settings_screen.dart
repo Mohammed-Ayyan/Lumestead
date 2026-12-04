@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,8 +7,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
+import '../../core/errors/user_facing_error.dart';
+import '../../data/providers/github/connection_diagnostics.dart';
 import '../../data/providers/github/github_auth_service.dart';
 import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_input.dart';
+import '../../design_system/components/lumestead_state_view.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
@@ -22,6 +27,59 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _commitRepoThumbs = false;
+  bool _showAdvanced = false;
+  bool _runningConnectionCheck = false;
+  List<ConnectionCheckItem>? _checkItems;
+
+  late final TextEditingController _customClientIdController;
+  late final TextEditingController _customSlugController;
+
+  @override
+  void initState() {
+    super.initState();
+    _customClientIdController = TextEditingController(
+      text: ref.read(githubClientIdProvider),
+    );
+    _customSlugController = TextEditingController(
+      text: ref.read(githubAppSlugProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _customClientIdController.dispose();
+    _customSlugController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runConnectionCheck() async {
+    setState(() => _runningConnectionCheck = true);
+    final activeRepo = ref.read(activeRepositoryProvider);
+    final results = await ref
+        .read(connectionDiagnosticsServiceProvider)
+        .run(selectedRepo: activeRepo);
+    if (!mounted) return;
+    setState(() {
+      _runningConnectionCheck = false;
+      _checkItems = results;
+    });
+  }
+
+  Future<void> _handleCheckFix(ConnectionCheckItem item) async {
+    if (item.fixUrl != null) {
+      await launchUrl(item.fixUrl!, mode: LaunchMode.externalApplication);
+      return;
+    }
+    switch (item.errorKind) {
+      case LumesteadErrorKind.revoked:
+        await ref.read(authControllerProvider.notifier).startNativeDeviceFlow();
+        if (mounted) context.go('/onboarding');
+      case LumesteadErrorKind.repoDeleted:
+        await showRepositoryPickerSheet(context, ref);
+      default:
+        await _runConnectionCheck();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +116,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: authState.isAuthenticated
                         ? '@${authState.accountLogin ?? 'connected'}${authState.accountName != null ? ' (${authState.accountName})' : ''}'
                         : authState.status == AuthStatus.reauthRequired
-                        ? 'Session expired or revoked — reconnect required'
+                        ? 'Session expired or revoked — click Sign in again to keep your repository & cache'
                         : 'Not signed in',
                     trailing: authState.isAuthenticated
                         ? LumesteadButton(
@@ -72,14 +130,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             },
                           )
                         : LumesteadButton(
-                            label: 'Connect GitHub',
+                            label: authState.status == AuthStatus.reauthRequired
+                                ? 'Sign in again'
+                                : 'Connect GitHub',
                             leadingIcon: LumesteadIcons.repo,
                             onPressed: () => context.go('/onboarding'),
                           ),
                   ),
                   _SettingsTile(
                     title: 'Revoke GitHub App Authorization',
-                    subtitle: 'Disconnecting removes local credentials. To revoke OAuth access on GitHub itself, open Authorized GitHub Apps.',
+                    subtitle: 'Disconnecting removes local credentials. To revoke access on GitHub itself, open Authorized GitHub Apps.',
                     trailing: LumesteadButton(
                       label: 'GitHub Connections',
                       variant: LumesteadButtonVariant.secondary,
@@ -90,6 +150,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: LumesteadSpacing.lg),
+              _SettingsSection(
+                title: 'Connection Check',
+                children: [
+                  _SettingsTile(
+                    title: 'Live Connection Diagnostics',
+                    subtitle: 'Checks network, token validity, app installation, visible repositories, selected repository, and rate limit.',
+                    trailing: LumesteadButton(
+                      label: _checkItems == null ? 'Run Check' : 'Recheck',
+                      leadingIcon: LumesteadIcons.refresh,
+                      isLoading: _runningConnectionCheck,
+                      variant: LumesteadButtonVariant.secondary,
+                      onPressed: _runConnectionCheck,
+                    ),
+                  ),
+                  if (_checkItems != null)
+                    for (final item in _checkItems!)
+                      _ConnectionCheckRow(
+                        item: item,
+                        onFix: () => _handleCheckFix(item),
+                      ),
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
@@ -108,8 +191,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   _SettingsTile(
-                    title: 'Setup & Storage Limits Guide',
-                    subtitle: 'Review repository privacy gates, Device Flow connection, and 100 MiB Git boundaries.',
+                    title: 'Connection & Setup Guide',
+                    subtitle: 'Review repository access, privacy gates, and Git size guidance.',
                     trailing: LumesteadButton(
                       label: 'Open setup',
                       variant: LumesteadButtonVariant.secondary,
@@ -194,6 +277,107 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
+              _SettingsSection(
+                title: 'Advanced',
+                children: [
+                  _SettingsTile(
+                    title: 'Use my own GitHub App (self-hosting)',
+                    subtitle: 'Optional developer/self-hoster override for Client ID and App slug.',
+                    trailing: LumesteadButton(
+                      label: _showAdvanced ? 'Hide' : 'Configure',
+                      variant: LumesteadButtonVariant.secondary,
+                      onPressed: () =>
+                          setState(() => _showAdvanced = !_showAdvanced),
+                    ),
+                  ),
+                  if (_showAdvanced)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LumesteadTextField(
+                          controller: _customClientIdController,
+                          label: 'Custom GitHub App Client ID',
+                          placeholder: 'Iv23li...',
+                          helperText: 'Overrides the built-in official Client ID for self-hosted builds (never a secret).',
+                          leadingIcon: LumesteadIcons.repo,
+                        ),
+                        const SizedBox(height: LumesteadSpacing.sm),
+                        LumesteadTextField(
+                          controller: _customSlugController,
+                          label: 'Custom GitHub App Slug',
+                          placeholder: 'my-lumestead-app',
+                          helperText: 'Matches github.com/apps/<slug> for repository installation links.',
+                          leadingIcon: LumesteadIcons.branch,
+                        ),
+                        const SizedBox(height: LumesteadSpacing.sm),
+                        Wrap(
+                          spacing: LumesteadSpacing.xs,
+                          runSpacing: LumesteadSpacing.xs,
+                          children: [
+                            LumesteadButton(
+                              label: 'Apply custom GitHub App',
+                              onPressed: () {
+                                ref
+                                    .read(githubClientIdProvider.notifier)
+                                    .setClientId(
+                                      _customClientIdController.text,
+                                    );
+                                ref
+                                    .read(githubAppSlugProvider.notifier)
+                                    .setSlug(_customSlugController.text);
+                                ref
+                                    .read(toastQueueProvider.notifier)
+                                    .show(
+                                      'Saved custom GitHub App settings.',
+                                      tone: LumesteadToastTone.success,
+                                    );
+                              },
+                            ),
+                            LumesteadButton(
+                              label: 'Reset to official defaults',
+                              variant: LumesteadButtonVariant.secondary,
+                              onPressed: () {
+                                ref
+                                    .read(githubClientIdProvider.notifier)
+                                    .resetToOfficial();
+                                ref
+                                    .read(githubAppSlugProvider.notifier)
+                                    .resetToOfficial();
+                                _customClientIdController.text =
+                                    AppConfig.githubClientId;
+                                _customSlugController.text =
+                                    AppConfig.githubAppSlug;
+                                ref
+                                    .read(toastQueueProvider.notifier)
+                                    .show(
+                                      'Restored official GitHub App defaults.',
+                                      tone: LumesteadToastTone.info,
+                                    );
+                              },
+                            ),
+                            LumesteadButton(
+                              label: 'Copy self-hosting docs path',
+                              variant: LumesteadButtonVariant.ghost,
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  const ClipboardData(
+                                    text: 'docs/dev/SELF_HOSTING.md',
+                                  ),
+                                );
+                                ref
+                                    .read(toastQueueProvider.notifier)
+                                    .show(
+                                      'Copied docs/dev/SELF_HOSTING.md — see repository developer docs.',
+                                      tone: LumesteadToastTone.info,
+                                    );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                ],
+              ),
               if (kDebugMode) ...[
                 const SizedBox(height: LumesteadSpacing.lg),
                 _SettingsSection(
@@ -241,6 +425,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ConnectionCheckRow extends StatelessWidget {
+  const _ConnectionCheckRow({required this.item, required this.onFix});
+
+  final ConnectionCheckItem item;
+  final VoidCallback onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    final (IconData icon, Color tint) = switch (item.status) {
+      ConnectionCheckStatus.pass => (
+        LumesteadIcons.checkCircle,
+        colors.accentPrimary,
+      ),
+      ConnectionCheckStatus.warn => (LumesteadIcons.warning, colors.warning),
+      ConnectionCheckStatus.fail => (LumesteadIcons.error, colors.danger),
+    };
+
+    return Row(
+      children: [
+        Icon(icon, size: LumesteadSizes.iconMd, color: tint),
+        const SizedBox(width: LumesteadSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.label, style: theme.typography.labelMedium),
+              Text(item.detail, style: theme.typography.caption),
+            ],
+          ),
+        ),
+        if (item.fixLabel != null) ...[
+          const SizedBox(width: LumesteadSpacing.sm),
+          LumesteadButton(
+            label: item.fixLabel!,
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: onFix,
+          ),
+        ],
+      ],
     );
   }
 }

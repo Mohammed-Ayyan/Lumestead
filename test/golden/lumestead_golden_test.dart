@@ -1,11 +1,23 @@
+import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
+import 'package:lumestead/data/local/lumestead_database.dart';
+import 'package:lumestead/data/providers/github/github_auth_service.dart';
+import 'package:lumestead/data/providers/github/github_storage_provider.dart';
+import 'package:lumestead/design_system/theme/lumestead_theme.dart';
+import 'package:lumestead/features/onboarding/connect_flow_state.dart';
+import 'package:lumestead/features/onboarding/onboarding_screen.dart';
 
 import '../support/fake_auth_controller.dart';
 import '../support/fake_storage_provider.dart';
+
+class _GoldenClientIdNotifier extends GithubClientIdNotifier {
+  @override
+  String build() => 'Iv23liTestClientId123';
+}
 
 void main() {
   Future<void> captureViewport(
@@ -28,6 +40,11 @@ void main() {
         data: MediaQueryData(size: size),
         child: ProviderScope(
           overrides: [
+            localDatabaseProvider.overrideWith((ref) {
+              final db = LumesteadLocalDatabase(NativeDatabase.memory());
+              ref.onDispose(db.close);
+              return db;
+            }),
             storageProvider.overrideWithValue(FakeStorageProvider()),
             authControllerProvider.overrideWith(
               () => FakeAuthController(
@@ -143,6 +160,129 @@ void main() {
         onboarded: false,
         goldenRelativePath:
             '../../docs/design/screenshots/onboarding_1280x800_dark.png',
+      );
+    });
+
+    Future<void> captureOnboardingStep(
+      WidgetTester tester, {
+      required ConnectStep step,
+      required AuthState authState,
+      required String goldenPath,
+    }) async {
+      const size = Size(1280, 800);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final themeData = LumesteadThemeData.resolve(
+        brightness: Brightness.dark,
+        viewportWidth: size.width,
+      );
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: size),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ProviderScope(
+              overrides: [
+                storageProvider.overrideWithValue(FakeStorageProvider()),
+                githubClientIdProvider.overrideWith(
+                  _GoldenClientIdNotifier.new,
+                ),
+                authControllerProvider.overrideWith(
+                  () => FakeAuthController(authState),
+                ),
+                installationInspectionProvider.overrideWith(
+                  (ref) async => InstallationInspection(
+                    repositories: step == ConnectStep.allowAccess
+                        ? const []
+                        : await FakeStorageProvider().listRepositories(),
+                    activeInstallationCount: step == ConnectStep.allowAccess
+                        ? 0
+                        : 1,
+                  ),
+                ),
+              ],
+              child: LumesteadTheme(
+                data: themeData,
+                child: DefaultTextStyle(
+                  style: themeData.typography.bodyMedium,
+                  child: WidgetsApp(
+                    color: themeData.colors.accentPrimary,
+                    onGenerateRoute: (_) => PageRouteBuilder<void>(
+                      pageBuilder: (_, _, _) =>
+                          OnboardingScreen(initialStepOverride: step),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(WidgetsApp), matchesGoldenFile(goldenPath));
+    }
+
+    testWidgets('1280x800 onboarding step1 sign-in dark', (tester) async {
+      await captureOnboardingStep(
+        tester,
+        step: ConnectStep.signIn,
+        authState: AuthState(
+          status: AuthStatus.authorizing,
+          challenge: DeviceCodeChallenge(
+            deviceCode: 'dev-code',
+            userCode: 'LMST-9988',
+            verificationUri: Uri.parse('https://github.com/login/device'),
+            expiresInSeconds: 890,
+            intervalSeconds: 5,
+          ),
+        ),
+        goldenPath:
+            '../../docs/design/screenshots/onboarding_step1_signin_dark.png',
+      );
+    });
+
+    testWidgets('1280x800 onboarding step2 allow-access dark', (tester) async {
+      await captureOnboardingStep(
+        tester,
+        step: ConnectStep.allowAccess,
+        authState: const AuthState(
+          status: AuthStatus.authenticated,
+          accountLogin: 'test-owner',
+        ),
+        goldenPath: '../../docs/design/screenshots/onboarding_step2_allow_access_dark.png',
+      );
+    });
+
+    testWidgets('1280x800 onboarding step3 choose-repo dark', (tester) async {
+      await captureOnboardingStep(
+        tester,
+        step: ConnectStep.chooseRepository,
+        authState: const AuthState(
+          status: AuthStatus.authenticated,
+          accountLogin: 'test-owner',
+        ),
+        goldenPath: '../../docs/design/screenshots/onboarding_step3_choose_repo_dark.png',
+      );
+    });
+
+    testWidgets('1280x800 onboarding step4 done dark', (tester) async {
+      await captureOnboardingStep(
+        tester,
+        step: ConnectStep.done,
+        authState: const AuthState(
+          status: AuthStatus.authenticated,
+          accountLogin: 'test-owner',
+        ),
+        goldenPath:
+            '../../docs/design/screenshots/onboarding_step4_done_dark.png',
       );
     });
   });

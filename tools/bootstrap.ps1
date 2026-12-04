@@ -1,5 +1,5 @@
 param(
-  [ValidateSet("setup", "seed", "doctor", "check", "web-auth", "live-test")]
+  [ValidateSet("setup", "seed", "get-user-token", "doctor", "check", "web-auth", "live-test", "build-release")]
   [string]$Command = "doctor"
 )
 
@@ -18,6 +18,9 @@ switch ($Command) {
   }
   "seed" {
     node tools/seed_repos.mjs
+  }
+  "get-user-token" {
+    node tools/get_user_token.mjs
   }
   "doctor" {
     node tools/doctor.mjs
@@ -49,5 +52,8 @@ switch ($Command) {
     }
     $env:LUMESTEAD_LIVE = "1"
     flutter test test/live/github_live_integration_test.dart
+  }
+  "build-release" {
+    & (Join-Path $PSScriptRoot "build_release.ps1")
   }
 }

@@ -259,6 +259,10 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
     return rows.first.read<String>('pref_value');
   }
 
+  Future<void> deletePref(String key) async {
+    await customStatement('DELETE FROM app_prefs WHERE pref_key = ?', [key]);
+  }
+
   Future<void> clearAllCache() async {
     await transaction(() async {
       await customStatement('DELETE FROM cached_repos');

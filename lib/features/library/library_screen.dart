@@ -4,14 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
+import '../../core/errors/user_facing_error.dart';
 import '../../data/providers/github/github_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_error_banner.dart';
 import '../../design_system/components/lumestead_icon_button.dart';
 import '../../design_system/components/lumestead_input.dart';
 import '../../design_system/components/lumestead_skeleton.dart';
@@ -137,16 +140,129 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return _buildSimulatedState(context, simState);
     }
 
+    if (authState.status == AuthStatus.authorizing &&
+        authState.challenge != null) {
+      final challenge = authState.challenge!;
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: Padding(
+            padding: const EdgeInsets.all(LumesteadSpacing.lg),
+            child: Container(
+              padding: const EdgeInsets.all(LumesteadSpacing.lg),
+              decoration: BoxDecoration(
+                color: theme.colors.surface,
+                borderRadius: LumesteadRadius.mdAll,
+                border: Border.all(color: theme.colors.accentPrimary),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Sign in again to resume sync',
+                    style: theme.typography.titleMedium,
+                  ),
+                  const SizedBox(height: LumesteadSpacing.xs),
+                  Text(
+                    'Your selected repository and local cache are preserved. Enter this code on GitHub:',
+                    style: theme.typography.caption,
+                  ),
+                  const SizedBox(height: LumesteadSpacing.md),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(LumesteadSpacing.md),
+                    decoration: BoxDecoration(
+                      color: theme.colors.surfaceRaised,
+                      borderRadius: LumesteadRadius.smAll,
+                      border: Border.all(color: theme.colors.accentPrimary),
+                    ),
+                    child: Center(
+                      child: Text(
+                        challenge.userCode,
+                        style: theme.typography.displayHero.copyWith(
+                          letterSpacing: 4,
+                          color: theme.colors.accentPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: LumesteadSpacing.md),
+                  Wrap(
+                    spacing: LumesteadSpacing.xs,
+                    runSpacing: LumesteadSpacing.xs,
+                    children: [
+                      LumesteadButton(
+                        label: 'Copy code',
+                        leadingIcon: LumesteadIcons.check,
+                        variant: LumesteadButtonVariant.secondary,
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: challenge.userCode),
+                          );
+                          ref
+                              .read(toastQueueProvider.notifier)
+                              .show(
+                                'Code ${challenge.userCode} copied',
+                                tone: LumesteadToastTone.success,
+                              );
+                        },
+                      ),
+                      LumesteadButton(
+                        label: 'Open GitHub',
+                        leadingIcon: LumesteadIcons.publicGlobe,
+                        onPressed: () => launchUrl(
+                          challenge.verificationUri,
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                      LumesteadButton(
+                        label: 'Cancel',
+                        variant: LumesteadButtonVariant.ghost,
+                        onPressed: () => ref
+                            .read(authControllerProvider.notifier)
+                            .cancelDeviceFlow(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     if (authState.status == AuthStatus.reauthRequired ||
         !authState.isAuthenticated) {
-      return LumesteadStateView(
-        kind: LumesteadStateKind.error,
-        title: authState.status == AuthStatus.reauthRequired
-            ? 'GitHub session expired or revoked'
-            : 'Connect GitHub to view your library',
-        message: authState.message ?? 'Sign in with GitHub Device Flow or hosted preview to load your repositories.',
-        primaryActionLabel: 'Connect GitHub',
-        onPrimaryAction: () => context.go('/onboarding'),
+      final appSlug = ref.watch(githubAppSlugProvider);
+      final isReauth = authState.status == AuthStatus.reauthRequired;
+      final err =
+          authState.userError ??
+          LumesteadUserError.fromKind(
+            isReauth ? LumesteadErrorKind.revoked : LumesteadErrorKind.unknown,
+            appSlug: appSlug,
+            details: authState.message,
+          );
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.all(LumesteadSpacing.lg),
+            child: LumesteadErrorBanner(
+              error: err,
+              onPrimaryFix: () {
+                if (isReauth && !(AppConfig.isHostedPreviewMode && kIsWeb)) {
+                  ref
+                      .read(authControllerProvider.notifier)
+                      .startNativeDeviceFlow();
+                } else {
+                  context.go('/onboarding');
+                }
+              },
+            ),
+          ),
+        ),
       );
     }
 
@@ -154,24 +270,38 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       loading: () => _buildLoadingSkeleton(context),
       error: (err, _) {
         final isAuthErr = err is GitHubAuthRequiredException;
-        return LumesteadStateView(
-          kind: isAuthErr
-              ? LumesteadStateKind.error
-              : LumesteadStateKind.offline,
-          title: isAuthErr
-              ? 'Authentication required'
-              : 'Unable to load repository',
-          message: isAuthErr
-              ? 'Your GitHub token expired or was revoked. Sign in again to continue.'
-              : 'Check your connection or repository permissions and try again.',
-          primaryActionLabel: isAuthErr ? 'Sign in again' : 'Retry sync',
-          onPrimaryAction: () {
-            if (isAuthErr) {
-              context.go('/onboarding');
-            } else {
-              ref.read(libraryControllerProvider.notifier).refresh();
-            }
-          },
+        final appSlug = ref.watch(githubAppSlugProvider);
+        final mapped = LumesteadUserError.fromException(
+          err,
+          appSlug: appSlug,
+          statusCode: err is GitHubStorageException ? err.statusCode : null,
+        );
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.all(LumesteadSpacing.lg),
+              child: LumesteadErrorBanner(
+                error: mapped,
+                onPrimaryFix: () {
+                  if (isAuthErr && !(AppConfig.isHostedPreviewMode && kIsWeb)) {
+                    ref
+                        .read(authControllerProvider.notifier)
+                        .startNativeDeviceFlow();
+                  } else if (mapped.fixUrl != null) {
+                    launchUrl(
+                      mapped.fixUrl!,
+                      mode: LaunchMode.externalApplication,
+                    );
+                  } else {
+                    ref.read(libraryControllerProvider.notifier).refresh();
+                  }
+                },
+                onSecondaryFix: () =>
+                    ref.read(libraryControllerProvider.notifier).refresh(),
+              ),
+            ),
+          ),
         );
       },
       data: (snapshot) {

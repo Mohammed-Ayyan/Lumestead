@@ -1,40 +1,35 @@
 # Lumestead — Verification & Feature Status (`STATUS.md`)
 
-Last updated: **2026-12-04**
+Last updated: **2026-12-05**
 
 Legend:
 - **Not started** — Not yet implemented.
-- **UI only (mock data)** — Never used in production (`lib/` has zero mock providers).
-- **Implemented** — Real code wired end-to-end and tested hermetically (`flutter test` / `FakeGitHubTransport`), pending live GitHub App/token verification (`LUMESTEAD_LIVE=1`).
-- **Verified** — Tested directly against real target runtime or live GitHub / OAuth broker with cited evidence.
+- **Implemented** — Built and verified hermetically (`flutter test` / fakes), awaiting live GitHub verification (`LUMESTEAD_LIVE=1`) or clean-machine target testing.
+- **Verified** — Tested directly on real target/runtime or live GitHub / OAuth broker with cited evidence.
 
 ## 1. Feature × Platform Matrix
 
-| Feature | Status (Win / And / iOS / Web) | Hermetic Evidence | Live Evidence |
+| Feature | Status (Win / Web / And / iOS) | Hermetic Evidence | Live / Target Evidence |
 | --- | --- | --- | --- |
-| Design System & Token Compliance | **Verified** (Web) / **Implemented** (Win, And, iOS) | `token_compliance_test.dart`, `flutter analyze --fatal-infos` | Chrome WASM & `--profile` build (`2026-12-04`) |
-| No-Mock-Data Production Guarantee | **Verified** | `no_mock_data_test.dart` (scans `lib/` + `pubspec.yaml`), zero `FakeStorageProvider` / `assets/demo` in product | Checked compiled `build/web` bundle for zero demo/secret strings |
-| GitHub Native Device Flow & Secure Storage | **Implemented** | `token_coordinator_test.dart`, `lumestead_app_test.dart` (Device Code UI), `github_storage_provider_test.dart` (`401` redaction) | Pending human: register GitHub App, tick Enable Device Flow, run `LUMESTEAD_LIVE=1` |
-| Hosted Web PKCE + Read-Only Proxy (`services/web_auth`) | **Implemented** | `node --test services/web_auth/test/security.test.mjs` (4/4 pass) | Pending human: register GitHub App & live callback roundtrip |
-| Installation Repo Discovery & Public EXIF Gate | **Implemented** | `github_storage_provider_test.dart` (`/user/installations`), `security_gate_and_viewer_test.dart` | Pending human: install app + run `github_live_integration_test.dart` |
-| Git Tree Scan, Subtrees, ETag `304` & Drift Index | **Implemented** | `github_storage_provider_test.dart` (`NativeDatabase.memory()` offline fallback & `304`), `spikes/tree_scan_5k_spike.dart` | Pending human: seed repos via `tools/seed_repos.mjs` & compare `git ls-tree` |
-| Media Thumbnail Cache, Local Resize & JPEG EXIF Decode | **Implemented** | `PureDartMediaDecoder` (`compute` isolate) + `LocalThumbCache` (`lumestead_cards.dart`, `viewer_screen.dart`) | Pending human: fetch real private/public JPEG/HEIC/MP4 in live test |
-| Adaptive Shell, Onboarding, Albums, Search & Viewer | **Implemented** | `lumestead_app_test.dart` (6 viewports, 200% text scale, semantics guidelines) | Chrome live web preview tested Phase 1; Phase 2 awaiting live repo |
-| Phase 3 Writes (Upload, Album Commit, Rename, Delete) | **Not started** (Deferred to Phase 3) | Write UI controls disabled/hidden in Phase 2 Read-Only mode | — |
+| Design System & Token Compliance | **Verified** (Win, Web) / **Implemented** (And, iOS) | `token_compliance_test.dart`, `flutter analyze --fatal-infos` | Chrome WASM & Win release build (`2026-12-05`) |
+| No-Mock-Data Production Guarantee | **Verified** | `no_mock_data_test.dart`, `secret_scan.py --history` | Zero mock/demo strings in `lib/` & `build/web` |
+| Official App Config & Settings Advanced Override | **Verified** (Win Release) / **Implemented** (And, iOS) | `lumestead_app_test.dart` (`missing client ID` + Settings Advanced), `env/flutter.official.json` | `.\tools\build_release.ps1` built `lumestead.exe` with `env/flutter.official.json` |
+| Guided Zero-Setup Connect Flow & Error Catalogue | **Implemented** | `connect_flow_state_test.dart` (all states + 13 errors), 5 onboarding step goldens, `lumestead_app_test.dart` | Pending human: Device Flow login + allow-access polling + restart persistence |
+| Session Persistence & Refresh Without Secret | **Implemented** | `token_coordinator_test.dart`, Drift `app_prefs` + `LumesteadLocalDatabase` (`lumestead_app_test.dart` re-auth preserves selection) | Pending human: live quit/relaunch/reboot + `get-user-token` refresh probe on Windows |
+| Settings Connection Check & `doctor` | **Implemented** | `connection_diagnostics_test.dart` (6 checks + SAML/suspended/404) | `node tools/doctor.mjs` verified Windows Dev Mode + VS 2026 C++ workload; live `/user/installations` awaiting `get-user-token` |
+| Windows Packaging (Inno Setup + ZIP) | **Implemented** | `ADR-006`, `packaging/windows/lumestead.iss`, `tools/build_release.ps1` | `dist\windows\Lumestead-windows-x64.zip` built; `.exe` skipped (ISCC missing); clean VM test unverified |
+| Hosted Web PKCE + Read-Only Proxy (`services/web_auth`) | **Implemented** | `node --test services/web_auth/test/security.test.mjs` (`4/4` pass) | Pending human: live hosted OAuth callback |
+| GitHub Repo Sync, Tree, ETag `304`, Drift & EXIF | **Implemented** | `github_storage_provider_test.dart` (`NativeDatabase.memory()`) | Pending human: `.\tools\bootstrap.ps1 get-user-token` & `.\tools\bootstrap.ps1 live-test` (`LUMESTEAD_LIVE=1`) |
+| Phase 3 Writes (Upload, Album Commit, Rename, Delete) | **Not started** (Deferred to Phase 3) | Write UI disabled/hidden in Read-Only mode | — |
 
-## 2. Host Toolchain & Platform Constraints (`2026-12-04`)
+## 2. Host Verification Snapshot (`2026-12-05`)
 
-- **Windows native desktop:** Blocked on host until Windows **Developer Mode** (`start ms-settings:developers`) and Visual Studio `"Desktop development with C++"` workload are enabled.
-- **Android / iOS native:** Verify connected devices/emulators via `flutter devices`; iOS signed builds run on macOS (`macos-latest`).
-- **Secret Hygiene:** `python tools/secret_scan.py --history` clean across working tree and full commit history.
-
-## 3. Human-Required Actions Checklist (Rule A8)
-
-| Item | Status | Needed For |
-| --- | --- | --- |
-| Run `node tools/setup_github_app.mjs` & click `Create GitHub App` | Pending human | Generates `.env.local`, `env/web_auth.local.env`, `env/flutter.local.json` |
-| Tick `Enable Device Flow` + `Expire user authorization tokens` in GitHub App settings | Pending human | Live native sign-in & rotating refresh tokens |
-| Install GitHub App on `lumestead-test-private`, `lumestead-test-public`, `lumestead-test-large` | Pending human | Live repository discovery |
-| Provide `LUMESTEAD_TEST_GITHUB_TOKEN` (or `gh auth login`) & run `node tools/seed_repos.mjs` | Pending human | Seed media, unicode filenames, HEIC, video & 5,000-image repo |
-| Run `tools/bootstrap.ps1 live-test` (`LUMESTEAD_LIVE=1`) | Pending human | Upgrade matrix cells to `Verified` |
-| Choose open-source licence (`Apache-2.0` / `AGPL-3.0`), App Store/Keystore signing, Hosting | Pending human | Phase 4/5 release |
+- **`.\tools\bootstrap.ps1 check`:**
+  - `python tools/secret_scan.py --history`: Clean (`185` files, `7` commits)
+  - `dart format --output=none --set-exit-if-changed lib test spikes`: Clean (`75` files)
+  - `flutter analyze --fatal-infos`: `0` issues
+  - `flutter test`: **`52` passed, `5` skipped** (`LUMESTEAD_LIVE=1` suite)
+  - `node --test services/web_auth/test/security.test.mjs`: **`4/4` passed**
+- **`.\tools\build_release.ps1`:** Built `build\windows\x64\runner\Release\lumestead.exe` + `dist\windows\Lumestead-windows-x64.zip` inside OneDrive checkout without MSBuild lock errors (`ISCC.exe` absent).
+- **`flutter run -d chrome`:** Smoke check verifying web launch.
+- **Unverified / Blocked on Human:** Live Device Flow login (`get-user-token`), refresh-without-secret empirical probe, `/user/installations` polling on focus return, Windows quit/relaunch/reboot session persistence, clean Windows VM install, and second-GitHub-account installation check.

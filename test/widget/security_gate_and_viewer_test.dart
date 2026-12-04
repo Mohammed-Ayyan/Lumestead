@@ -1,8 +1,10 @@
+import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
+import 'package:lumestead/data/local/lumestead_database.dart';
 
 import '../support/fake_auth_controller.dart';
 import '../support/fake_storage_provider.dart';
@@ -24,6 +26,11 @@ void main() {
         data: MediaQueryData(size: size),
         child: ProviderScope(
           overrides: [
+            localDatabaseProvider.overrideWith((ref) {
+              final db = LumesteadLocalDatabase(NativeDatabase.memory());
+              ref.onDispose(db.close);
+              return db;
+            }),
             storageProvider.overrideWithValue(FakeStorageProvider()),
             authControllerProvider.overrideWith(FakeAuthController.new),
             onboardingCompletedProvider.overrideWith(

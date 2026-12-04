@@ -5,6 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  // Live integration tests must use real network connections.
+  // Do not initialize TestWidgetsFlutterBinding for these tests.
+  if (Platform.environment['LUMESTEAD_LIVE'] == '1') {
+    await testMain();
+    return;
+  }
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final interFile = File('assets/fonts/inter/Inter-Regular.ttf');

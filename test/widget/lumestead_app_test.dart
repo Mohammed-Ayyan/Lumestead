@@ -1,18 +1,30 @@
+import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumestead/app/app.dart';
 import 'package:lumestead/app/providers.dart';
+import 'package:lumestead/data/local/lumestead_database.dart';
 import 'package:lumestead/data/providers/github/github_auth_service.dart';
 
 import '../support/fake_auth_controller.dart';
 import '../support/fake_storage_provider.dart';
 
-class _TestDeviceAuthController extends FakeAuthController {
-  _TestDeviceAuthController() : super(const AuthState.unauthenticated());
+class _TestClientIdNotifier extends GithubClientIdNotifier {
+  _TestClientIdNotifier(this.id);
+  final String id;
 
   @override
-  Future<void> startNativeDeviceFlow() async {
+  String build() => id;
+}
+
+class _TestDeviceAuthController extends FakeAuthController {
+  _TestDeviceAuthController([
+    super.initial = const AuthState.unauthenticated(),
+  ]);
+
+  @override
+  Future<void> startNativeDeviceFlow({bool renewed = false}) async {
     state = AuthState(
       status: AuthStatus.authorizing,
       challenge: DeviceCodeChallenge(
@@ -22,6 +34,10 @@ class _TestDeviceAuthController extends FakeAuthController {
         expiresInSeconds: 900,
         intervalSeconds: 5,
       ),
+      challengeExpiresAt: DateTime.now().toUtc().add(
+        const Duration(minutes: 15),
+      ),
+      codeRenewedAutomatically: renewed,
     );
   }
 
@@ -40,6 +56,7 @@ void main() {
     double textScale = 1.0,
     bool onboarded = true,
     AuthController Function()? authFactory,
+    String clientId = 'Iv23liTestClientId123',
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -56,7 +73,15 @@ void main() {
         ),
         child: ProviderScope(
           overrides: [
+            localDatabaseProvider.overrideWith((ref) {
+              final db = LumesteadLocalDatabase(NativeDatabase.memory());
+              ref.onDispose(db.close);
+              return db;
+            }),
             storageProvider.overrideWithValue(FakeStorageProvider()),
+            githubClientIdProvider.overrideWith(
+              () => _TestClientIdNotifier(clientId),
+            ),
             authControllerProvider.overrideWith(
               authFactory ??
                   () => FakeAuthController(
@@ -153,7 +178,7 @@ void main() {
   );
 
   testWidgets(
-    'first-run onboarding walkthrough enforces Device Flow, privacy gates, and enters library',
+    'zero-setup guided onboarding hides client IDs, guides signup, runs Device Flow, enforces public gate, and enters library',
     (tester) async {
       final authCtrl = _TestDeviceAuthController();
       await pumpAtViewport(
@@ -167,43 +192,102 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Skip to demo'), findsNothing);
+      expect(find.text('GitHub account'), findsOneWidget);
+      expect(find.text('Allow access'), findsOneWidget);
 
-      await tester.tap(find.text('Connect GitHub'));
+      // Step 0 signup guide without terminal/client ID jargon
+      await tester.tap(find.text("I don't have a GitHub account"));
       await tester.pumpAndSettle();
-      expect(find.text('Connect GitHub'), findsOneWidget);
+      expect(find.text('Open GitHub Signup'), findsOneWidget);
 
-      await tester.enterText(
-        find.byType(EditableText).first,
-        'Iv23liTestClientId123',
-      );
-      await tester.tap(find.text('Start GitHub Device Sign-In'));
+      // Step 1 starts Device Flow cleanly without Client ID input
+      await tester.tap(find.text('Sign in with GitHub'));
       await tester.pumpAndSettle();
       expect(find.text('LMST-9988'), findsOneWidget);
+      expect(find.text('Open GitHub'), findsOneWidget);
 
+      // Auth completes -> automatically loads repos at Step 3
       authCtrl.completeMockAuthorization();
-      await tester.pumpAndSettle();
-      expect(find.text('Signed in as @test-owner'), findsOneWidget);
-
-      await tester.tap(find.text('Choose repository'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Choose a repository'), findsOneWidget);
 
-      // Selecting the public repo requires explicit confirmation
+      // Selecting public repo shows blocking confirmation
       await tester.tap(find.text('Field Notes Public'));
       await tester.pumpAndSettle();
       expect(find.text('Public repository warning'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Review privacy & limits'));
+      // Selecting private repo enters Done summary
+      await tester.tap(find.text('Memories Archive'));
       await tester.pumpAndSettle();
-      expect(find.text('100 MiB per file'), findsOneWidget);
-      expect(find.text('1–5 GB per repository'), findsOneWidget);
+      expect(find.text('You are all set'), findsOneWidget);
+      expect(find.text('Manage access on GitHub'), findsOneWidget);
 
       await tester.tap(find.text('Open my library'));
       await tester.pumpAndSettle();
       expect(find.text('All Memories'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'missing client ID renders developer-facing error and Settings Advanced exposes custom Client ID',
+    (tester) async {
+      await pumpAtViewport(
+        tester,
+        const Size(1280, 800),
+        onboarded: false,
+        clientId: '',
+      );
+      await tester.tap(find.text('Sign in with GitHub'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('App build configuration is incomplete'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Open Settings → Advanced'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use my own GitHub App (self-hosting)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Configure'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Configure'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Custom GitHub App Client ID'));
+      await tester.pumpAndSettle();
+      expect(find.text('Custom GitHub App Client ID'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'reauthRequired on LibraryScreen offers one-click Sign in again preserving selection',
+    (tester) async {
+      final authCtrl = _TestDeviceAuthController(
+        const AuthState(status: AuthStatus.reauthRequired, message: 'Expired'),
+      );
+      await pumpAtViewport(
+        tester,
+        const Size(1280, 800),
+        onboarded: true,
+        authFactory: () => authCtrl,
+      );
+      expect(
+        find.text('Your GitHub session needs a quick sign-in'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Sign in again'));
+      await tester.pumpAndSettle();
+      expect(find.text('LMST-9988'), findsOneWidget);
+      authCtrl.completeMockAuthorization();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('All Memories'), findsOneWidget);
     },
   );
 

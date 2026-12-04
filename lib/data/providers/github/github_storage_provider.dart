@@ -57,6 +57,25 @@ class GitHubAuthRequiredException extends GitHubStorageException {
       );
 }
 
+@immutable
+class InstallationInspection {
+  const InstallationInspection({
+    required this.repositories,
+    required this.activeInstallationCount,
+    this.suspendedAccountLogins = const [],
+    this.ssoOrganizations = const [],
+  });
+
+  final List<RepositoryDescriptor> repositories;
+  final int activeInstallationCount;
+  final List<String> suspendedAccountLogins;
+  final List<String> ssoOrganizations;
+
+  bool get hasSuspendedOnly =>
+      activeInstallationCount == 0 && suspendedAccountLogins.isNotEmpty;
+  bool get hasSsoPartial => ssoOrganizations.isNotEmpty;
+}
+
 /// Concrete [StorageProvider] backed by GitHub REST & Git Database APIs.
 ///
 /// Enforces:
@@ -117,66 +136,108 @@ class GitHubStorageProvider implements StorageProvider {
     supportsRangeRequests: true,
   );
 
+  /// Inspects GitHub App installations (`active`, `suspended_at`, and
+  /// `X-GitHub-SSO` partial results) and fetches accessible repositories.
+  Future<InstallationInspection> inspectInstallations() async {
+    final instResp = await _requestJson(
+      method: 'GET',
+      path: '/user/installations?per_page=100',
+    );
+
+    final ssoHeader =
+        instResp.headers['x-github-sso'] ?? instResp.headers['X-GitHub-SSO'];
+    final ssoOrgs = _parseSsoOrganizations(ssoHeader);
+
+    final instBody = instResp.jsonBody as Map<String, dynamic>;
+    final installations =
+        (instBody['installations'] as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>();
+
+    final seenIds = <String>{};
+    final repos = <RepositoryDescriptor>[];
+    final suspendedLogins = <String>[];
+    var activeCount = 0;
+
+    for (final inst in installations) {
+      final instId = inst['id'];
+      if (instId == null) continue;
+      if (inst['suspended_at'] != null) {
+        final acct = inst['account'] as Map<String, dynamic>?;
+        final login = acct?['login'] as String?;
+        if (login != null && login.isNotEmpty) {
+          suspendedLogins.add(login);
+        } else {
+          suspendedLogins.add('#$instId');
+        }
+        continue;
+      }
+
+      activeCount++;
+      var page = 1;
+      while (true) {
+        final repoResp = await _requestJson(
+          method: 'GET',
+          path:
+              '/user/installations/$instId/repositories?per_page=100&page=$page',
+        );
+        final body = repoResp.jsonBody as Map<String, dynamic>;
+        final list = (body['repositories'] as List<dynamic>? ?? const []);
+        if (list.isEmpty) break;
+        for (final raw in list) {
+          final m = raw as Map<String, dynamic>;
+          final id = '${m['id']}';
+          if (!seenIds.add(id)) continue;
+          final owner = (m['owner'] as Map<String, dynamic>)['login'] as String;
+          final isPrivate = m['private'] as bool? ?? true;
+          final sizeKb = (m['size'] as num?)?.toInt() ?? 0;
+          repos.add(
+            RepositoryDescriptor(
+              id: id,
+              owner: owner,
+              name: m['name'] as String,
+              defaultBranch: m['default_branch'] as String? ?? 'main',
+              visibility: isPrivate
+                  ? RepositoryVisibility.privateRepo
+                  : RepositoryVisibility.publicRepo,
+              approxSizeBytes: sizeKb * 1024,
+            ),
+          );
+        }
+        if (list.length < 100) break;
+        page++;
+      }
+    }
+
+    if (localDb != null) {
+      await localDb!.saveRepositories(repos);
+    }
+    return InstallationInspection(
+      repositories: repos,
+      activeInstallationCount: activeCount,
+      suspendedAccountLogins: suspendedLogins,
+      ssoOrganizations: ssoOrgs,
+    );
+  }
+
+  static List<String> _parseSsoOrganizations(String? header) {
+    if (header == null || header.isEmpty) return const [];
+    final m = RegExp(r'organizations=([0-9,]+)').firstMatch(header);
+    if (m == null) return const [];
+    return m
+        .group(1)!
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+  }
+
   /// Lists repositories accessible to the signed-in user through their
   /// Lumestead GitHub App installations (`/user/installations` -> `{id}/repositories`).
   @override
   Future<List<RepositoryDescriptor>> listRepositories() async {
     try {
-      final instResp = await _requestJson(
-        method: 'GET',
-        path: '/user/installations?per_page=100',
-      );
-      final instBody = instResp.jsonBody as Map<String, dynamic>;
-      final installations =
-          (instBody['installations'] as List<dynamic>? ?? const [])
-              .cast<Map<String, dynamic>>();
-
-      final seenIds = <String>{};
-      final repos = <RepositoryDescriptor>[];
-
-      for (final inst in installations) {
-        final instId = inst['id'];
-        if (instId == null) continue;
-        var page = 1;
-        while (true) {
-          final repoResp = await _requestJson(
-            method: 'GET',
-            path:
-                '/user/installations/$instId/repositories?per_page=100&page=$page',
-          );
-          final body = repoResp.jsonBody as Map<String, dynamic>;
-          final list = (body['repositories'] as List<dynamic>? ?? const []);
-          if (list.isEmpty) break;
-          for (final raw in list) {
-            final m = raw as Map<String, dynamic>;
-            final id = '${m['id']}';
-            if (!seenIds.add(id)) continue;
-            final owner =
-                (m['owner'] as Map<String, dynamic>)['login'] as String;
-            final isPrivate = m['private'] as bool? ?? true;
-            final sizeKb = (m['size'] as num?)?.toInt() ?? 0;
-            repos.add(
-              RepositoryDescriptor(
-                id: id,
-                owner: owner,
-                name: m['name'] as String,
-                defaultBranch: m['default_branch'] as String? ?? 'main',
-                visibility: isPrivate
-                    ? RepositoryVisibility.privateRepo
-                    : RepositoryVisibility.publicRepo,
-                approxSizeBytes: sizeKb * 1024,
-              ),
-            );
-          }
-          if (list.length < 100) break;
-          page++;
-        }
-      }
-
-      if (localDb != null) {
-        await localDb!.saveRepositories(repos);
-      }
-      return repos;
+      final inspection = await inspectInstallations();
+      return inspection.repositories;
     } on GitHubAuthRequiredException {
       rethrow;
     } catch (e) {
@@ -952,6 +1013,13 @@ class GitHubStorageProvider implements StorageProvider {
       body: body,
     );
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      final sso = resp.headers['x-github-sso'] ?? resp.headers['X-GitHub-SSO'];
+      if (resp.statusCode == 403 && sso != null && sso.isNotEmpty) {
+        throw GitHubStorageException(
+          403,
+          'X-GitHub-SSO SAML enforcement ($sso): ${resp.bodyText}',
+        );
+      }
       throw GitHubStorageException(resp.statusCode, resp.bodyText);
     }
     return resp;

@@ -46,6 +46,31 @@ class RepositoryDescriptor {
 
   String get fullName => '$owner/$name';
   bool get isPublic => visibility == RepositoryVisibility.publicRepo;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'owner': owner,
+    'name': name,
+    'defaultBranch': defaultBranch,
+    'visibility': visibility.name,
+    'approxSizeBytes': approxSizeBytes,
+    'hasLumesteadMetadata': hasLumesteadMetadata,
+  };
+
+  factory RepositoryDescriptor.fromJson(Map<String, dynamic> json) {
+    final visStr = json['visibility'] as String? ?? 'privateRepo';
+    return RepositoryDescriptor(
+      id: json['id'] as String,
+      owner: json['owner'] as String,
+      name: json['name'] as String,
+      defaultBranch: json['defaultBranch'] as String? ?? 'main',
+      visibility: visStr == RepositoryVisibility.publicRepo.name
+          ? RepositoryVisibility.publicRepo
+          : RepositoryVisibility.privateRepo,
+      approxSizeBytes: (json['approxSizeBytes'] as num?)?.toInt() ?? 0,
+      hasLumesteadMetadata: json['hasLumesteadMetadata'] as bool? ?? false,
+    );
+  }
 }
 
 @immutable

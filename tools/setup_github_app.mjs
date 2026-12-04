@@ -65,13 +65,14 @@ const expectedState = crypto.randomBytes(16).toString('hex');
 const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
 
+
   if (reqUrl.pathname === '/') {
     const port = server.address().port;
     const chosenName = reqUrl.searchParams.get('name') || initialAppName;
+
     const manifest = {
       name: chosenName,
       url: 'https://github.com/lumestead',
-      hook_attributes: { url: `http://localhost:${webAuthPort}/webhooks/github`, active: false },
       redirect_url: `http://127.0.0.1:${port}/callback`,
       callback_urls: [`http://localhost:${webAuthPort}/auth/callback`],
       public: false,
@@ -82,6 +83,7 @@ const server = http.createServer(async (req, res) => {
       default_events: [],
       request_oauth_on_install: true,
     };
+
     const manifestEscaped = JSON.stringify(manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
     const safeName = chosenName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 

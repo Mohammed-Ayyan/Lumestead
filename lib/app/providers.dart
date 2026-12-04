@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
+import '../core/errors/user_facing_error.dart';
 import '../data/local/lumestead_database.dart';
+import '../data/providers/github/connection_diagnostics.dart';
 import '../data/providers/github/dio_transport.dart';
 import '../data/providers/github/github_auth_service.dart';
 import '../data/providers/github/github_storage_provider.dart';
@@ -30,17 +33,31 @@ class AuthState {
     this.accountLogin,
     this.accountName,
     this.challenge,
+    this.challengeExpiresAt,
+    this.codeRenewedAutomatically = false,
     this.message,
+    this.userError,
+    this.refreshProbeResult,
   });
 
-  const AuthState.unauthenticated({String? message})
-    : this(status: AuthStatus.unauthenticated, message: message);
+  const AuthState.unauthenticated({
+    String? message,
+    LumesteadUserError? userError,
+  }) : this(
+         status: AuthStatus.unauthenticated,
+         message: message,
+         userError: userError,
+       );
 
   final AuthStatus status;
   final String? accountLogin;
   final String? accountName;
   final DeviceCodeChallenge? challenge;
+  final DateTime? challengeExpiresAt;
+  final bool codeRenewedAutomatically;
   final String? message;
+  final LumesteadUserError? userError;
+  final String? refreshProbeResult;
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
 }
@@ -61,15 +78,66 @@ final githubTransportProvider = Provider<GitHubHttpTransport>((ref) {
   );
 });
 
+Future<void> _trySetPref(Ref ref, String key, String value) async {
+  try {
+    await ref.read(localDatabaseProvider).setPref(key, value);
+  } catch (_) {
+    // Headless unit/widget tests without path_provider skip DB persistence.
+  }
+}
+
+Future<void> _tryDeletePref(Ref ref, String key) async {
+  try {
+    await ref.read(localDatabaseProvider).deletePref(key);
+  } catch (_) {}
+}
+
 class GithubClientIdNotifier extends Notifier<String> {
   @override
   String build() => AppConfig.githubClientId;
 
-  void setClientId(String id) => state = id.trim();
+  void setClientId(String id) {
+    final trimmed = id.trim();
+    state = trimmed;
+    _trySetPref(ref, 'pref.custom_client_id', trimmed);
+  }
+
+  void hydrate(String id) {
+    if (id.trim().isNotEmpty) state = id.trim();
+  }
+
+  void resetToOfficial() {
+    state = AppConfig.githubClientId;
+    _tryDeletePref(ref, 'pref.custom_client_id');
+  }
 }
 
 final githubClientIdProvider = NotifierProvider<GithubClientIdNotifier, String>(
   GithubClientIdNotifier.new,
+);
+
+class GithubAppSlugNotifier extends Notifier<String> {
+  @override
+  String build() => AppConfig.githubAppSlug;
+
+  void setSlug(String slug) {
+    final trimmed = slug.trim();
+    state = trimmed.isEmpty ? AppConfig.githubAppSlug : trimmed;
+    _trySetPref(ref, 'pref.custom_app_slug', trimmed);
+  }
+
+  void hydrate(String slug) {
+    if (slug.trim().isNotEmpty) state = slug.trim();
+  }
+
+  void resetToOfficial() {
+    state = AppConfig.githubAppSlug;
+    _tryDeletePref(ref, 'pref.custom_app_slug');
+  }
+}
+
+final githubAppSlugProvider = NotifierProvider<GithubAppSlugNotifier, String>(
+  GithubAppSlugNotifier.new,
 );
 
 final githubAuthServiceProvider = Provider<GitHubAuthService>((ref) {
@@ -82,6 +150,7 @@ final githubAuthServiceProvider = Provider<GitHubAuthService>((ref) {
 
 class AuthController extends Notifier<AuthState> {
   Timer? _pollTimer;
+  int _autoRenewCount = 0;
 
   @override
   AuthState build() {
@@ -100,7 +169,58 @@ class AuthController extends Notifier<AuthState> {
         .createCoordinator(clientId: ref.read(githubClientIdProvider));
   }
 
+  Future<void> _hydratePersistedPrefs() async {
+    try {
+      final db = ref.read(localDatabaseProvider);
+      final customId = await db.getPref('pref.custom_client_id');
+      final customSlug = await db.getPref('pref.custom_app_slug');
+      final repoJson = await db.getPref('pref.selected_repo');
+      final branchName = await db.getPref('pref.selected_branch');
+      final mediaRoot = await db.getPref('pref.media_root');
+      final onboardedStr = await db.getPref('pref.onboarding_completed');
+      final stripExifStr = await db.getPref('pref.strip_exif');
+      final brightnessStr = await db.getPref('pref.brightness');
+      if (!ref.mounted) return;
+
+      if (customId != null && customId.isNotEmpty) {
+        ref.read(githubClientIdProvider.notifier).hydrate(customId);
+      }
+      if (customSlug != null && customSlug.isNotEmpty) {
+        ref.read(githubAppSlugProvider.notifier).hydrate(customSlug);
+      }
+      if (repoJson != null && repoJson.isNotEmpty) {
+        final decoded = jsonDecode(repoJson) as Map<String, dynamic>;
+        ref
+            .read(selectedRepoOverrideProvider.notifier)
+            .hydrate(RepositoryDescriptor.fromJson(decoded));
+      }
+      if (branchName != null && branchName.isNotEmpty) {
+        ref.read(selectedBranchOverrideProvider.notifier).hydrate(branchName);
+      }
+      if (mediaRoot != null && mediaRoot.isNotEmpty) {
+        ref.read(mediaRootPathProvider.notifier).hydrate(mediaRoot);
+      }
+      if (onboardedStr == 'true') {
+        ref.read(onboardingCompletedProvider.notifier).hydrate(true);
+      }
+      if (stripExifStr != null) {
+        ref
+            .read(stripLocationExifProvider.notifier)
+            .hydrate(stripExifStr == 'true');
+      }
+      if (brightnessStr == 'light') {
+        ref.read(brightnessProvider.notifier).hydrate(Brightness.light);
+      } else if (brightnessStr == 'dark') {
+        ref.read(brightnessProvider.notifier).hydrate(Brightness.dark);
+      }
+    } catch (_) {
+      // No-op in headless widget tests without platform SQLite paths.
+    }
+  }
+
   Future<void> restoreNativeSession() async {
+    await _hydratePersistedPrefs();
+    if (!ref.mounted) return;
     try {
       final session = await _coordinator().getValidSession();
       if (!ref.mounted) return;
@@ -117,10 +237,17 @@ class AuthController extends Notifier<AuthState> {
         accountLogin: profile.login,
         accountName: profile.name,
       );
-      ref.read(onboardingCompletedProvider.notifier).complete();
+      if (ref.read(selectedRepoOverrideProvider) != null) {
+        ref.read(onboardingCompletedProvider.notifier).complete();
+      }
     } on GitHubAuthException catch (e) {
       if (!ref.mounted) return;
-      state = AuthState(status: AuthStatus.reauthRequired, message: e.message);
+      final slug = ref.read(githubAppSlugProvider);
+      state = AuthState(
+        status: AuthStatus.reauthRequired,
+        message: e.message,
+        userError: LumesteadUserError.fromException(e, appSlug: slug),
+      );
     } catch (_) {
       if (!ref.mounted) return;
       // Network offline: check if an existing stored session exists so cached DB browse still works
@@ -162,30 +289,54 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> startNativeDeviceFlow() async {
+  Future<void> startNativeDeviceFlow({bool renewed = false}) async {
     _pollTimer?.cancel();
+    if (!renewed) _autoRenewCount = 0;
     final clientId = ref.read(githubClientIdProvider);
+    final slug = ref.read(githubAppSlugProvider);
     final authService = ref.read(githubAuthServiceProvider);
     try {
       final challenge = await authService.startDeviceFlow(clientId: clientId);
       if (!ref.mounted) return;
-      state = AuthState(status: AuthStatus.authorizing, challenge: challenge);
-      _scheduleNextPoll(clientId, challenge, challenge.intervalSeconds);
+      final expiresAt = DateTime.now().toUtc().add(
+        Duration(seconds: challenge.expiresInSeconds),
+      );
+      state = AuthState(
+        status: AuthStatus.authorizing,
+        challenge: challenge,
+        challengeExpiresAt: expiresAt,
+        codeRenewedAutomatically: renewed,
+      );
+      _scheduleNextPoll(
+        clientId,
+        challenge,
+        expiresAt,
+        challenge.intervalSeconds,
+      );
     } catch (e) {
       if (!ref.mounted) return;
-      state = AuthState.unauthenticated(message: e.toString());
+      state = AuthState.unauthenticated(
+        message: e.toString(),
+        userError: LumesteadUserError.fromException(e, appSlug: slug),
+      );
     }
   }
 
   void _scheduleNextPoll(
     String clientId,
     DeviceCodeChallenge challenge,
+    DateTime expiresAt,
     int intervalSeconds,
   ) {
     _pollTimer?.cancel();
     _pollTimer = Timer(Duration(seconds: intervalSeconds), () async {
       if (!ref.mounted || state.status != AuthStatus.authorizing) return;
+      if (DateTime.now().toUtc().isAfter(expiresAt)) {
+        await _handleExpiredCode();
+        return;
+      }
       final authService = ref.read(githubAuthServiceProvider);
+      final slug = ref.read(githubAppSlugProvider);
       final res = await authService.pollDeviceToken(
         clientId: clientId,
         deviceCode: challenge.deviceCode,
@@ -194,12 +345,37 @@ class AuthController extends Notifier<AuthState> {
 
       switch (res.status) {
         case DevicePollStatus.pending:
-          _scheduleNextPoll(clientId, challenge, intervalSeconds);
+          _scheduleNextPoll(clientId, challenge, expiresAt, intervalSeconds);
         case DevicePollStatus.slowDown:
-          _scheduleNextPoll(clientId, challenge, intervalSeconds + 5);
+          _scheduleNextPoll(
+            clientId,
+            challenge,
+            expiresAt,
+            intervalSeconds + 5,
+          );
         case DevicePollStatus.authorized:
-          final tokens = res.tokens!;
+          var tokens = res.tokens!;
           await _coordinator().saveSession(tokens);
+          String? probeOutcome;
+          if (tokens.refreshToken != null && tokens.refreshToken!.isNotEmpty) {
+            try {
+              final rotated = await authService.refreshTokens(
+                clientId: clientId,
+                refreshToken: tokens.refreshToken!,
+              );
+              tokens = rotated;
+              await _coordinator().saveSession(rotated);
+              probeOutcome = 'supported';
+              await _trySetPref(ref, 'pref.refresh_probe_outcome', 'supported');
+            } catch (e) {
+              probeOutcome = 'unsupported';
+              await _trySetPref(
+                ref,
+                'pref.refresh_probe_outcome',
+                'unsupported: ${LumesteadUserError.fromException(e).kind.name}',
+              );
+            }
+          }
           final profile = await authService.fetchCurrentUser(
             tokens.accessToken,
           );
@@ -208,13 +384,45 @@ class AuthController extends Notifier<AuthState> {
             status: AuthStatus.authenticated,
             accountLogin: profile.login,
             accountName: profile.name,
+            refreshProbeResult: probeOutcome,
           );
         case DevicePollStatus.expired:
+          await _handleExpiredCode();
         case DevicePollStatus.accessDenied:
+          state = AuthState.unauthenticated(
+            message: res.errorMessage,
+            userError: LumesteadUserError.fromKind(
+              LumesteadErrorKind.denied,
+              appSlug: slug,
+              details: res.errorMessage,
+            ),
+          );
         case DevicePollStatus.error:
-          state = AuthState.unauthenticated(message: res.errorMessage);
+          state = AuthState.unauthenticated(
+            message: res.errorMessage,
+            userError: LumesteadUserError.fromException(
+              res.errorMessage ?? 'Sign-in error',
+              appSlug: slug,
+            ),
+          );
       }
     });
+  }
+
+  Future<void> _handleExpiredCode() async {
+    final slug = ref.read(githubAppSlugProvider);
+    if (_autoRenewCount < 3) {
+      _autoRenewCount++;
+      await startNativeDeviceFlow(renewed: true);
+      return;
+    }
+    state = AuthState.unauthenticated(
+      message: 'Device code expired.',
+      userError: LumesteadUserError.fromKind(
+        LumesteadErrorKind.codeExpired,
+        appSlug: slug,
+      ),
+    );
   }
 
   void cancelDeviceFlow() {
@@ -222,15 +430,22 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState.unauthenticated();
   }
 
+  /// Preserves selected repository and local Drift cache so one-click
+  /// "Sign in again" resumes smoothly without re-downloading indexes.
   void markReauthRequired([String? message]) {
     _pollTimer?.cancel();
     _coordinator().clearSession();
+    final slug = ref.read(githubAppSlugProvider);
     state = AuthState(
       status: AuthStatus.reauthRequired,
       message:
           message ?? 'Session expired or revoked on GitHub. Sign in again.',
+      userError: LumesteadUserError.fromKind(
+        LumesteadErrorKind.revoked,
+        appSlug: slug,
+        details: message,
+      ),
     );
-    ref.read(onboardingCompletedProvider.notifier).reset();
   }
 
   Future<void> disconnect() async {
@@ -242,7 +457,14 @@ class AuthController extends Notifier<AuthState> {
     } else {
       await _coordinator().clearSession();
     }
-    await ref.read(localDatabaseProvider).clearAllCache();
+    try {
+      final db = ref.read(localDatabaseProvider);
+      await db.clearAllCache();
+      await db.deletePref('pref.selected_repo');
+      await db.deletePref('pref.selected_branch');
+      await db.deletePref('pref.media_root');
+      await db.deletePref('pref.onboarding_completed');
+    } catch (_) {}
     ref.read(selectedRepoOverrideProvider.notifier).clear();
     ref.read(onboardingCompletedProvider.notifier).reset();
     state = const AuthState.unauthenticated();
@@ -260,7 +482,7 @@ final storageProvider = Provider<StorageProvider>((ref) {
     tokenProvider: () =>
         ref.read(authControllerProvider.notifier).getAccessToken(),
     // Phase 2 uses the Read-Only GitHub App across all platforms; Phase 3 introduces Management App writes.
-    readOnlyPreview: true,
+    readOnlyPreview: AppConfig.isHostedPreviewMode && kIsWeb,
     hostedBrokerUrl: AppConfig.isHostedPreviewMode && kIsWeb
         ? AppConfig.authBrokerUrl
         : '',
@@ -279,8 +501,17 @@ class OnboardingCompletedNotifier extends Notifier<bool> {
   @override
   bool build() => initialCompleted;
 
-  void complete() => state = true;
-  void reset() => state = false;
+  void complete() {
+    state = true;
+    _trySetPref(ref, 'pref.onboarding_completed', 'true');
+  }
+
+  void hydrate(bool completed) => state = completed;
+
+  void reset() {
+    state = false;
+    _trySetPref(ref, 'pref.onboarding_completed', 'false');
+  }
 }
 
 final onboardingCompletedProvider =
@@ -293,8 +524,14 @@ class StripLocationExifNotifier extends Notifier<bool> {
   @override
   bool build() => true;
 
-  void setEnabled(bool enabled) => state = enabled;
-  void toggle() => state = !state;
+  void setEnabled(bool enabled) {
+    state = enabled;
+    _trySetPref(ref, 'pref.strip_exif', '$enabled');
+  }
+
+  void hydrate(bool enabled) => state = enabled;
+
+  void toggle() => setEnabled(!state);
 }
 
 final stripLocationExifProvider =
@@ -307,10 +544,21 @@ class BrightnessNotifier extends Notifier<Brightness> {
   Brightness build() => Brightness.dark;
 
   void toggle() {
-    state = state == Brightness.dark ? Brightness.light : Brightness.dark;
+    setBrightness(
+      state == Brightness.dark ? Brightness.light : Brightness.dark,
+    );
   }
 
-  void setBrightness(Brightness value) => state = value;
+  void setBrightness(Brightness value) {
+    state = value;
+    _trySetPref(
+      ref,
+      'pref.brightness',
+      value == Brightness.light ? 'light' : 'dark',
+    );
+  }
+
+  void hydrate(Brightness value) => state = value;
 }
 
 final brightnessProvider = NotifierProvider<BrightnessNotifier, Brightness>(
@@ -368,7 +616,16 @@ class SelectedBranchNotifier extends Notifier<String?> {
   @override
   String? build() => null;
 
-  void select(String? branch) => state = branch;
+  void select(String? branch) {
+    state = branch;
+    if (branch == null) {
+      _tryDeletePref(ref, 'pref.selected_branch');
+    } else {
+      _trySetPref(ref, 'pref.selected_branch', branch);
+    }
+  }
+
+  void hydrate(String? branch) => state = branch;
 }
 
 final selectedBranchOverrideProvider =
@@ -380,7 +637,12 @@ class MediaRootPathNotifier extends Notifier<String> {
   @override
   String build() => '';
 
-  void select(String path) => state = path;
+  void select(String path) {
+    state = path;
+    _trySetPref(ref, 'pref.media_root', path);
+  }
+
+  void hydrate(String path) => state = path;
 }
 
 final mediaRootPathProvider = NotifierProvider<MediaRootPathNotifier, String>(
@@ -431,6 +693,27 @@ final simulatedLibraryStateProvider =
       SimulatedLibraryStateNotifier.new,
     );
 
+final installationInspectionProvider = FutureProvider<InstallationInspection>((
+  ref,
+) async {
+  final auth = ref.watch(authControllerProvider);
+  if (!auth.isAuthenticated) {
+    return const InstallationInspection(
+      repositories: [],
+      activeInstallationCount: 0,
+    );
+  }
+  final provider = ref.watch(storageProvider);
+  if (provider is GitHubStorageProvider) {
+    return provider.inspectInstallations();
+  }
+  final repos = await provider.listRepositories();
+  return InstallationInspection(
+    repositories: repos,
+    activeInstallationCount: repos.isEmpty ? 0 : 1,
+  );
+});
+
 final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
   ref,
 ) async {
@@ -439,17 +722,37 @@ final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
   return ref.watch(storageProvider).listRepositories();
 });
 
+final connectionDiagnosticsServiceProvider =
+    Provider<ConnectionDiagnosticsService>((ref) {
+      return ConnectionDiagnosticsService(
+        transport: ref.watch(githubTransportProvider),
+        tokenProvider: () =>
+            ref.read(authControllerProvider.notifier).getAccessToken(),
+        storageProvider: ref.watch(storageProvider),
+        hostedBrokerUrl: AppConfig.isHostedPreviewMode && kIsWeb
+            ? AppConfig.authBrokerUrl
+            : '',
+        appSlug: ref.watch(githubAppSlugProvider),
+      );
+    });
+
 class SelectedRepoNotifier extends Notifier<RepositoryDescriptor?> {
   @override
   RepositoryDescriptor? build() => null;
 
   void select(RepositoryDescriptor repo) {
     state = repo;
+    _trySetPref(ref, 'pref.selected_repo', jsonEncode(repo.toJson()));
     ref.read(selectedBranchOverrideProvider.notifier).select(null);
     ref.read(mediaRootPathProvider.notifier).select('');
   }
 
-  void clear() => state = null;
+  void hydrate(RepositoryDescriptor repo) => state = repo;
+
+  void clear() {
+    state = null;
+    _tryDeletePref(ref, 'pref.selected_repo');
+  }
 }
 
 final selectedRepoOverrideProvider =

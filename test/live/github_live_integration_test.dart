@@ -47,13 +47,10 @@ void main() {
 
       setUpAll(() {
         env = _loadDotEnvLocal();
-        token =
-            env['LUMESTEAD_LIVE_USER_TOKEN'] ??
-            env['LUMESTEAD_TEST_GITHUB_TOKEN'] ??
-            '';
+        token = env['LUMESTEAD_LIVE_USER_TOKEN'] ?? '';
         if (token.isEmpty) {
           throw StateError(
-            'Set LUMESTEAD_LIVE_USER_TOKEN or LUMESTEAD_TEST_GITHUB_TOKEN in environment or .env.local',
+            'Missing LUMESTEAD_LIVE_USER_TOKEN. Run .\\tools\\bootstrap.ps1 get-user-token once to store a Device Flow App user token in .env.local (PATs return 403 on /user/installations).',
           );
         }
         transport = DioGitHubHttpTransport();

@@ -96,10 +96,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       if (kDebugMode && path == '/catalogue') return null;
       final onboarded = ref.read(onboardingCompletedProvider);
-      final authState = ref.read(authControllerProvider);
-      final mustOnboard =
-          !onboarded || authState.status == AuthStatus.reauthRequired;
-      if (mustOnboard && path != '/onboarding') {
+      final clientId = ref.read(githubClientIdProvider);
+      if (!onboarded && clientId.isEmpty && path == '/settings') return null;
+      if (!onboarded && path != '/onboarding') {
         return '/onboarding';
       }
       return null;

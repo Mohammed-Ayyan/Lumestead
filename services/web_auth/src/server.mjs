@@ -50,6 +50,7 @@ export function isAllowedRedirectTarget(targetUrl, allowedOrigin) {
 
 export function buildSecurityHeaders(allowedOrigin) {
   return {
+    'Vary': 'Origin',
     'Content-Security-Policy':
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
     'X-Content-Type-Options': 'nosniff',
@@ -58,7 +59,8 @@ export function buildSecurityHeaders(allowedOrigin) {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, If-None-Match',
+    'Access-Control-Allow-Headers':
+      'Content-Type, If-None-Match, X-GitHub-Api-Version, Authorization',
     'Access-Control-Expose-Headers':
       'ETag, X-RateLimit-Remaining, X-RateLimit-Limit, X-RateLimit-Reset, Retry-After',
   };
