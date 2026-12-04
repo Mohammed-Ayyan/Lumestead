@@ -30,6 +30,7 @@ switch ($Command) {
     dart format --output=none --set-exit-if-changed lib test spikes
     flutter analyze --fatal-infos
     flutter test
+    node --test tools/test/setup_github_app.test.mjs
     node --test services/web_auth/test/security.test.mjs
   }
   "web-auth" {
@@ -51,7 +52,7 @@ switch ($Command) {
       }
     }
     $env:LUMESTEAD_LIVE = "1"
-    flutter test test/live/github_live_integration_test.dart
+    flutter test test/live/
   }
   "build-release" {
     & (Join-Path $PSScriptRoot "build_release.ps1")

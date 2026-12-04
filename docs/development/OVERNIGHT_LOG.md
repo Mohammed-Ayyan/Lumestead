@@ -48,3 +48,9 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `flutter analyze --fatal-infos` (0 issues), `test/widget/phase3_management_ui_test.dart` (5/5).
 - **Blocked:** None.
 - **Next:** Milestone 9 — Opt-in live write test suite (`test/live/github_live_write_test.dart`), `docs/development/STATUS.md` & `HUMAN_TODO.md` update, Chrome smoke check, and final `phase-3` verification & commit.
+
+### Milestone 9 — Opt-In Live Write Suite, Status Matrix & Final Exit Checks (2026-12-05T03:16:00+05:30)
+- **Done:** Created `test/live/github_live_write_test.dart` (`LUMESTEAD_LIVE=1` opt-in, refuses any repo not starting `lumestead-test-`, creates & cleans up throwaway `test/run-<id>` branch without touching `main`, exercises upload + lossless GPS verification + rename + favourite + album sync + delete + forward-commit undo). Updated `tools/bootstrap.ps1` (`check` runs setup Node tests too; `live-test` runs `test/live/`) and `docs/development/STATUS.md` with separate Hermetic Evidence vs Live Evidence columns.
+- **Verified:** `.\tools\bootstrap.ps1 check`: `secret_scan.py --history` clean (206 files, 15 commits), `dart format` clean (92 files), `flutter analyze --fatal-infos` (0 issues), `flutter test` (`80 passed, 6 skipped`), `setup_github_app.test.mjs` (3/3), `security.test.mjs` (4/4). Built `build/web` WASM hosted preview (`LUMESTEAD_HOSTED_PREVIEW=true`), and smoke-tested `flutter run -d chrome` (`CHROME_SMOKE_READY=True`, stopped cleanly).
+- **Blocked:** Live GitHub runs (`HUMAN_TODO.md` #1–5) await human browser OAuth/App consent.
+- **Next:** Human executes `HUMAN_TODO.md` #1–3 (`node tools/setup_github_app.mjs --mode management`, `get-user-token`, `.\tools\bootstrap.ps1 live-test`), reviews `phase-3` PR/diff, and decides merge timing.
