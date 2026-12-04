@@ -1,4 +1,4 @@
-# PIXORA Design System (`DESIGN_SYSTEM.md`)
+# Lumestead Design System (`DESIGN_SYSTEM.md`)
 
 > **Direction:** Apple Photos meets a premium editorial photography platform, in a refined modern desktop app. Quiet chrome, generous space, content first. Photography is the hero.
 

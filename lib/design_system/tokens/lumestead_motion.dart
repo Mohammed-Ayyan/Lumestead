@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 /// Authoritative motion duration & easing tokens.
 ///
 /// Honours platform reduced-motion settings automatically via [effectiveDuration].
-class PixoraMotion {
-  const PixoraMotion._();
+class LumesteadMotion {
+  const LumesteadMotion._();
 
   static const Duration instant = Duration(milliseconds: 80);
   static const Duration fast = Duration(milliseconds: 140);

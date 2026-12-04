@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
 
-import 'pixora_colors.dart';
+import 'lumestead_colors.dart';
 
 /// Authoritative typography scale using bundled `Inter` and `Fraunces` faces.
 ///
 /// Uses four weights (`400`, `500`, `600`, `700`) and clamps system text scale
 /// between `1.0` and `2.0`.
 @immutable
-class PixoraTypographyTokens {
-  const PixoraTypographyTokens({
+class LumesteadTypographyTokens {
+  const LumesteadTypographyTokens({
     required this.displayHero,
     required this.headlineLarge,
     required this.titleMedium,
@@ -33,11 +33,11 @@ class PixoraTypographyTokens {
     return scaler.clamp(minScaleFactor: 1.0, maxScaleFactor: 2.0);
   }
 
-  static PixoraTypographyTokens build({
-    required PixoraColorTokens colors,
+  static LumesteadTypographyTokens build({
+    required LumesteadColorTokens colors,
     required bool isCompact,
   }) {
-    return PixoraTypographyTokens(
+    return LumesteadTypographyTokens(
       displayHero: TextStyle(
         fontFamily: displayFontFamily,
         fontSize: isCompact ? 28 : 36,

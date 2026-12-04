@@ -6,34 +6,34 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = String.fromEnvironment(
-    'PIXORA_APP_NAME',
-    defaultValue: 'PIXORA',
+    'LUMESTEAD_APP_NAME',
+    defaultValue: 'Lumestead',
   );
 
   static const String tagline = 'Your memories. Your storage. Your rules.';
 
   static const String bundleId = String.fromEnvironment(
-    'PIXORA_BUNDLE_ID',
-    defaultValue: 'app.pixora.client',
+    'LUMESTEAD_BUNDLE_ID',
+    defaultValue: 'app.lumestead.client',
   );
 
   static const String githubClientId = String.fromEnvironment(
-    'PIXORA_GITHUB_CLIENT_ID',
+    'LUMESTEAD_GITHUB_CLIENT_ID',
     defaultValue: '',
   );
 
   static const String authBrokerUrl = String.fromEnvironment(
-    'PIXORA_GITHUB_AUTH_BROKER_URL',
+    'LUMESTEAD_GITHUB_AUTH_BROKER_URL',
     defaultValue: '',
   );
 
   static const bool isHostedPreviewMode = bool.fromEnvironment(
-    'PIXORA_HOSTED_PREVIEW',
+    'LUMESTEAD_HOSTED_PREVIEW',
     defaultValue: false,
   );
 
   static const bool benchmark20kMode = bool.fromEnvironment(
-    'PIXORA_BENCHMARK_20K',
+    'LUMESTEAD_BENCHMARK_20K',
     defaultValue: false,
   );
 

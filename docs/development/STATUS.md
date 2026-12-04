@@ -1,4 +1,4 @@
-# PIXORA — Verification & Feature Status (`STATUS.md`)
+# Lumestead — Verification & Feature Status (`STATUS.md`)
 
 Last updated: **2026-12-04**
 
@@ -13,7 +13,7 @@ Legend:
 | Feature | Windows | Android | iOS | Hosted Web (Read-Only) | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | Design System & Token Compliance | Implemented | Implemented | Implemented | **Verified** | `flutter analyze` (0 issues), `token_compliance_test.dart`, `flutter build web --wasm`, `flutter run -d chrome` |
-| Component Catalogue (7 states) | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/catalogue_1280x800.png`, `pixora_app_test.dart` |
+| Component Catalogue (7 states) | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/catalogue_1280x800.png`, `lumestead_app_test.dart` |
 | Adaptive Shell & Navigation | Implemented | Implemented | Implemented | **Verified** | `docs/design/screenshots/chrome_live_running.png`, `chrome_profile_20k.png`, 6 viewport tests |
 | Library Grid / Editorial / Timeline | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `FakeStorageProvider` + Chrome `--profile` 20k scroll (`p95=7.90–10.10ms`) |
 | Media Viewer (Zoom / Pan / EXIF) | UI only (mock data) | UI only (mock data) | UI only (mock data) | UI only (mock data) | `lib/features/viewer/viewer_screen.dart` |
@@ -32,8 +32,8 @@ Legend:
 - **`dart format --output=none --set-exit-if-changed lib test`:** Clean (53 files)
 - **`flutter analyze`:** Clean (`No issues found!`)
 - **`flutter test`:** `31/31` passing
-- **`flutter build web --wasm --dart-define=PIXORA_HOSTED_PREVIEW=true`:** Built `build\web`
-- **`flutter run -d chrome --profile --dart-define=PIXORA_BENCHMARK_20K=true`:**
+- **`flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true`:** Built `build\web`
+- **`flutter run -d chrome --profile --dart-define=LUMESTEAD_BENCHMARK_20K=true`:**
   - Run 1 (`486` frames): `p50=5.30ms`, `p95=7.90ms`, `p99=14.90ms`, `max=249.40ms`
   - Run 2 (`458` frames): `p50=6.00ms`, `p95=10.10ms`, `p99=11.90ms`, `max=184.20ms`
 - **`spikes/tree_scan_5k_spike.dart`:** `5,000` entries hashed in `33 ms`, indexed in `5 ms`, `500`-item dedup in `1 ms`
@@ -46,7 +46,7 @@ Legend:
 | --- | --- | --- |
 | Register GitHub App(s) & provide `CLIENT_ID` / `CLIENT_SECRET` | Pending human | Phase 2 live auth & Phase 5 hosted preview |
 | Choose open-source licence (recommended: `Apache-2.0` app / `AGPL-3.0` web proxy) | Pending human | Phase 5 release & `LICENSE` file |
-| Formal trademark & domain clearance check (`PIXORA` provisional) | Pending human | Pre-launch branding lock |
+| Formal trademark & domain clearance check (`Lumestead` provisional) | Pending human | Pre-launch branding lock |
 | Provide 1 public + 1 private test GitHub repository & scoped test token | Pending human | Phase 2 live integration verification |
 | Android release keystore (`*.jks` + `key.properties`) | Pending human | Phase 4/5 signed AAB |
 | Apple Developer account + macOS signing certificates | Pending human | iOS device verification & App Store release |

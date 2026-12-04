@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:crypto/crypto.dart';
 
 /// Phase 0 Spike: 5,000-entry Git tree scan + local Git blob SHA-1 duplicate detection.
@@ -11,7 +12,9 @@ void main() {
   final remoteTree = <String, String>{};
   final samplePayloads = <Uint8List>[];
   for (var i = 0; i < count; i++) {
-    final payload = Uint8List.fromList(utf8.encode('pixora-synthetic-blob-$i-${i * 7}'));
+    final payload = Uint8List.fromList(
+      utf8.encode('lumestead-synthetic-blob-$i-${i * 7}'),
+    );
     final header = utf8.encode('blob ${payload.length}\u0000');
     final full = Uint8List(header.length + payload.length)
       ..setAll(0, header)

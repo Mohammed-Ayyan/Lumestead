@@ -1,10 +1,10 @@
-# PIXORA — Metadata Format Specification (`.pixora/`)
+# Lumestead — Metadata Format Specification (`.lumestead/`)
 
 Version: `1.0` (`schemaVersion: 1`)
 
 ## 1. Design Goals
 
-1. **Non-invasive:** PIXORA MUST open and browse any GitHub repository containing photos/videos even when **no `.pixora/` directory exists**.
+1. **Non-invasive:** Lumestead MUST open and browse any GitHub repository containing photos/videos even when **no `.lumestead/` directory exists**.
 2. **Low-conflict:** Splitting albums into one JSON file per album (`albums/<album_id>.json`) and favourites into `favorites.json` avoids single-file write contention across concurrent clients.
 3. **Rename-resilient:** Media items are referenced by a stable `mediaId` (derived from `blobSha` at import or UUIDv4 mapped to `path` + `blobSha`), allowing renames and folder moves without losing album membership or favourites.
 4. **CRDT-inspired set merging:** Album memberships and favourites carry explicit `added` / `removed` (tombstone) entries with UTC ISO-8601 timestamps and client IDs so two concurrent clients can merge deterministically on non-fast-forward conflicts.
@@ -15,7 +15,7 @@ Version: `1.0` (`schemaVersion: 1`)
 ## 2. Directory Layout Inside the User's Repository
 
 ```text
-.pixora/
+.lumestead/
 ├── manifest.json                 # Format version, repo settings, smart albums
 ├── favorites.json                # Set + tombstones of favourited media items
 ├── albums/
@@ -28,7 +28,7 @@ Version: `1.0` (`schemaVersion: 1`)
 
 ## 3. File Schemas
 
-### 3.1 `.pixora/manifest.json`
+### 3.1 `.lumestead/manifest.json`
 ```json
 {
   "schemaVersion": 1,
@@ -52,7 +52,7 @@ Version: `1.0` (`schemaVersion: 1`)
 }
 ```
 
-### 3.2 `.pixora/favorites.json`
+### 3.2 `.lumestead/favorites.json`
 ```json
 {
   "schemaVersion": 1,
@@ -76,7 +76,7 @@ Version: `1.0` (`schemaVersion: 1`)
 - Map key is the **Git blob SHA-1** (immutable for identical file bytes across renames/moves!).
 - `path` is stored as a secondary lookup hint in case the user edits metadata/re-encodes in place.
 
-### 3.3 `.pixora/albums/<album_id>.json`
+### 3.3 `.lumestead/albums/<album_id>.json`
 ```json
 {
   "schemaVersion": 1,
@@ -103,14 +103,14 @@ Version: `1.0` (`schemaVersion: 1`)
 
 ## 4. Concurrency, Conflict Merging & Migration Policy
 
-1. **Optimistic concurrency:** Every `.pixora/` commit targets an expected branch head `baseCommitSha`. Force-push (`force: true`) is **never** used.
+1. **Optimistic concurrency:** Every `.lumestead/` commit targets an expected branch head `baseCommitSha`. Force-push (`force: true`) is **never** used.
 2. **Non-fast-forward handling (`422` / `409`):**
-   - Refetch remote head `commitSha` and `.pixora/` files.
+   - Refetch remote head `commitSha` and `.lumestead/` files.
    - Re-apply local intent using **LWW-Element-Set** merge rules per `blobSha` key:
      - For each item key, pick the entry with the newer `modifiedAt` timestamp (tie-break: `active` vs `tombstone` deterministically by lexicographical `actor` ID).
      - For scalar album fields (`name`, `description`, `coverBlobSha`, `deleted`), use `updatedAt` last-writer-wins.
    - Retry automatically up to **3 times** with jittered backoff. If still conflicted or a target media blob was deleted remotely, surface the **Conflict Resolution UI** so the user decides.
 3. **Tombstone compaction:** Tombstones older than 90 days may be pruned on user-initiated maintenance, never silently during normal sync.
 4. **Forward migration policy:**
-   - Readers check `minSupportedReader`. If `minSupportedReader > clientSupportedVersion`, PIXORA enters **Metadata Read-Only Safeguard** mode and prompts the user to update the app rather than risking corruption of newer metadata.
+   - Readers check `minSupportedReader`. If `minSupportedReader > clientSupportedVersion`, Lumestead enters **Metadata Read-Only Safeguard** mode and prompts the user to update the app rather than risking corruption of newer metadata.
    - Older `schemaVersion` files are upgraded lazily in memory and written back in the latest format only when the user modifies that file.

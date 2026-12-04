@@ -1,0 +1,274 @@
+[
+  {
+    "name": "Aperline",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 0,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Kepsora",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 0,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Stillhaven",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 7,
+    "github_exact_repos": [
+      "ossykelvin/stillhaven",
+      "darianmarieisme/stillhaven",
+      "lizaspire-hue/stillhaven"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "StillHaven [Health & Fitness]",
+      "Stillhaven: Grief Journal [Health & Fitness]"
+    ]
+  },
+  {
+    "name": "Rollhaven",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 4,
+    "github_exact_repos": [
+      "SilverFeit/Rollhaven",
+      "DarkRick2010/RollHaven"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Framestead",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 0,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Lumestead",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 0,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Photostead",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 1,
+    "github_exact_repos": [
+      "atomtanstudio/photostead"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "Photostead [Photo & Video]"
+    ]
+  },
+  {
+    "name": "Heliora",
+    "domains": {
+      "com": "200(taken)",
+      "app": "200(taken)",
+      "dev": "200(taken)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 48,
+    "github_exact_repos": [
+      "CareConstellation/Heliora",
+      "nikamushi/heliora",
+      "Wint3rNight/Heliora",
+      "nexspiredigital/heliora",
+      "olaspanky/heliora",
+      "YAGOHEHE/heliora",
+      "skaveh0/heliora",
+      "Gilerme/Heliora",
+      "kowsikraj2003-sketch/Heliora",
+      "faihakooriparambil-hue/Heliora"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "Heliora: Sun Path Tracker [Reference]",
+      "Sun Position Heliora [Weather]",
+      "Helioraslots [Entertainment]"
+    ]
+  },
+  {
+    "name": "Emulsa",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 11,
+    "github_exact_repos": [
+      "ajr-alves/emulsa",
+      "bernardortargino-jpg/Emulsa",
+      "Bictor96/Emulsa"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "EMULSA. Reusapp. [Utilities]",
+      "Emulsa: Retro Film Camera [Photo & Video]"
+    ]
+  },
+  {
+    "name": "Contactry",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 1,
+    "github_exact_repos": [
+      "mhwtech/contactry"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Baryta",
+    "domains": {
+      "com": "200(taken)",
+      "app": "200(taken)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 3,
+    "github_exact_repos": [
+      "schuay/baryta"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Proofwell",
+    "domains": {
+      "com": "200(taken)",
+      "app": "200(taken)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 5,
+    "github_exact_repos": [
+      "Hafizusama333/proofwell",
+      "xiaozhang8951-eng/proofwell"
+    ],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "Sourdough Tracker: Proofwell [Food & Drink]"
+    ]
+  },
+  {
+    "name": "Lenswell",
+    "domains": {
+      "com": "200(taken)",
+      "app": "200(taken)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 1,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Frameark",
+    "domains": {
+      "com": "200(taken)",
+      "app": "404(avail?)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 0,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": []
+  },
+  {
+    "name": "Keepshelf",
+    "domains": {
+      "com": "200(taken)",
+      "app": "200(taken)",
+      "dev": "404(avail?)",
+      "io": "404(avail?)"
+    },
+    "github_user": "http:403",
+    "github_search_total": 3,
+    "github_exact_repos": [],
+    "pub_dev": "free",
+    "npm": "free",
+    "itunes_hits": [
+      "Keepshelf: Scrapbook & Clips [Productivity]"
+    ]
+  }
+]

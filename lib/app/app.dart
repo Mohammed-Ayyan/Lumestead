@@ -4,12 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
 import '../core/config/app_config.dart';
-import '../design_system/components/pixora_app_shell.dart';
-import '../design_system/components/pixora_state_view.dart';
-import '../design_system/icons/pixora_icons.dart';
-import '../design_system/theme/pixora_theme.dart';
-import '../design_system/tokens/pixora_spacing.dart';
-import '../design_system/tokens/pixora_typography.dart';
+import '../design_system/components/lumestead_app_shell.dart';
+import '../design_system/components/lumestead_state_view.dart';
+import '../design_system/icons/lumestead_icons.dart';
+import '../design_system/theme/lumestead_theme.dart';
+import '../design_system/tokens/lumestead_spacing.dart';
+import '../design_system/tokens/lumestead_typography.dart';
 import '../features/albums/albums_screen.dart';
 import '../features/component_catalogue/component_catalogue_screen.dart';
 import '../features/library/library_screen.dart';
@@ -19,46 +19,46 @@ import '../features/viewer/viewer_screen.dart';
 import 'providers.dart';
 
 const _destinations = [
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'library',
     label: 'Memories',
-    icon: PixoraIcons.library,
-    activeIcon: PixoraIcons.libraryFilled,
+    icon: LumesteadIcons.library,
+    activeIcon: LumesteadIcons.libraryFilled,
     routePath: '/',
   ),
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'timeline',
     label: 'Timeline',
-    icon: PixoraIcons.timeline,
-    activeIcon: PixoraIcons.timeline,
+    icon: LumesteadIcons.timeline,
+    activeIcon: LumesteadIcons.timeline,
     routePath: '/timeline',
   ),
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'albums',
     label: 'Albums',
-    icon: PixoraIcons.albums,
-    activeIcon: PixoraIcons.albumsFilled,
+    icon: LumesteadIcons.albums,
+    activeIcon: LumesteadIcons.albumsFilled,
     routePath: '/albums',
   ),
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'favorites',
     label: 'Favourites',
-    icon: PixoraIcons.favorites,
-    activeIcon: PixoraIcons.favoritesFilled,
+    icon: LumesteadIcons.favorites,
+    activeIcon: LumesteadIcons.favoritesFilled,
     routePath: '/favorites',
   ),
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'settings',
     label: 'Settings',
-    icon: PixoraIcons.settings,
-    activeIcon: PixoraIcons.settingsFilled,
+    icon: LumesteadIcons.settings,
+    activeIcon: LumesteadIcons.settingsFilled,
     routePath: '/settings',
   ),
-  PixoraNavDestination(
+  LumesteadNavDestination(
     id: 'catalogue',
     label: 'Design System',
-    icon: PixoraIcons.palette,
-    activeIcon: PixoraIcons.palette,
+    icon: LumesteadIcons.palette,
+    activeIcon: LumesteadIcons.palette,
     routePath: '/catalogue',
   ),
 ];
@@ -109,8 +109,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class PixoraApp extends ConsumerWidget {
-  const PixoraApp({super.key});
+class LumesteadApp extends ConsumerWidget {
+  const LumesteadApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -120,12 +120,12 @@ class PixoraApp extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth > 0 ? constraints.maxWidth : 1280.0;
-        final themeData = PixoraThemeData.resolve(
+        final themeData = LumesteadThemeData.resolve(
           brightness: brightness,
           viewportWidth: width,
         );
 
-        return PixoraTheme(
+        return LumesteadTheme(
           data: themeData,
           child: MediaQuery.withClampedTextScaling(
             minScaleFactor: 1.0,
@@ -142,7 +142,7 @@ class PixoraApp extends ConsumerWidget {
                 builder: (context, child) {
                   return MediaQuery(
                     data: MediaQuery.of(context).copyWith(
-                      textScaler: PixoraTypographyTokens.clampTextScaler(
+                      textScaler: LumesteadTypographyTokens.clampTextScaler(
                         MediaQuery.textScalerOf(context),
                       ),
                     ),
@@ -170,7 +170,7 @@ class _ShellHost extends ConsumerWidget {
     final capabilities = ref.watch(storageProvider).capabilities;
     final brightness = ref.watch(brightnessProvider);
 
-    return PixoraAppShell(
+    return LumesteadAppShell(
       destinations: _destinations,
       currentPath: currentPath,
       onNavigate: (path) => context.go(path),
@@ -191,20 +191,20 @@ class _ToastOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toasts = ref.watch(toastQueueProvider);
     if (toasts.isEmpty) return const SizedBox.shrink();
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
 
     return Positioned(
-      right: PixoraSpacing.md,
-      left: theme.isCompact ? PixoraSpacing.md : null,
-      bottom: theme.isCompact ? 84 : PixoraSpacing.lg,
+      right: LumesteadSpacing.md,
+      left: theme.isCompact ? LumesteadSpacing.md : null,
+      bottom: theme.isCompact ? 84 : LumesteadSpacing.lg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final t in toasts)
             Padding(
-              padding: const EdgeInsets.only(top: PixoraSpacing.xs),
-              child: PixoraToastBanner(
+              padding: const EdgeInsets.only(top: LumesteadSpacing.xs),
+              child: LumesteadToastBanner(
                 toast: t,
                 onDismiss: () =>
                     ref.read(toastQueueProvider.notifier).dismiss(t.id),

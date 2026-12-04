@@ -88,7 +88,7 @@ function parseCookies(req) {
 }
 
 /**
- * Creates the PIXORA read-only auth + stateless proxy server.
+ * Creates the Lumestead read-only auth + stateless proxy server.
  * By design (Rule B1), NO write endpoints (POST/PUT/PATCH/DELETE to GitHub) exist.
  */
 export function createPreviewServer({
@@ -205,7 +205,7 @@ export function createPreviewServer({
 
       res.writeHead(302, {
         Location: safeRedirect,
-        'Set-Cookie': `pixora_session=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`,
+        'Set-Cookie': `lumestead_session=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`,
       });
       res.end();
       return;
@@ -220,7 +220,7 @@ export function createPreviewServer({
       }
       res.writeHead(200, {
         'Content-Type': 'application/json',
-        'Set-Cookie': 'pixora_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
+        'Set-Cookie': 'lumestead_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
       });
       res.end(JSON.stringify({ disconnected: true }));
       return;
@@ -232,7 +232,7 @@ export function createPreviewServer({
     );
     if (method === 'GET' && mediaMatch) {
       const cookies = parseCookies(req);
-      const session = openSessionCookie(cookies.pixora_session, sessionSecret);
+      const session = openSessionCookie(cookies.lumestead_session, sessionSecret);
       if (!session || session.exp < Date.now()) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'unauthorized' }));
@@ -250,7 +250,7 @@ export function createPreviewServer({
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
           Accept: 'application/vnd.github.raw+json',
-          'User-Agent': 'PIXORA-ReadOnly-Preview/1.0',
+          'User-Agent': 'Lumestead-ReadOnly-Preview/1.0',
           ...(req.headers.range ? { Range: String(req.headers.range) } : {}),
         },
       });
@@ -290,6 +290,6 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const port = Number(process.env.PORT || 8787);
   const server = createPreviewServer();
   server.listen(port, () => {
-    process.stdout.write(`PIXORA read-only web preview listening on :${port}\n`);
+    process.stdout.write(`Lumestead read-only web preview listening on :${port}\n`);
   });
 }

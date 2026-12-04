@@ -2,16 +2,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/components/pixora_cards.dart';
-import '../../design_system/components/pixora_dialog.dart';
-import '../../design_system/components/pixora_icon_button.dart';
-import '../../design_system/components/pixora_input.dart';
-import '../../design_system/components/pixora_skeleton.dart';
-import '../../design_system/components/pixora_state_view.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_cards.dart';
+import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_icon_button.dart';
+import '../../design_system/components/lumestead_input.dart';
+import '../../design_system/components/lumestead_skeleton.dart';
+import '../../design_system/components/lumestead_state_view.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 
 class ComponentCatalogueScreen extends ConsumerStatefulWidget {
   const ComponentCatalogueScreen({super.key});
@@ -42,9 +42,9 @@ class _ComponentCatalogueScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(pad),
@@ -60,12 +60,12 @@ class _ComponentCatalogueScreenState
                 'Authoritative tokens, WCAG AA contrast pairs, typography, and 7-state primitives.',
                 style: theme.typography.caption,
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _Section(
                 title: 'Colour Tokens (${theme.isDark ? 'Dark' : 'Light'})',
                 child: Wrap(
-                  spacing: PixoraSpacing.sm,
-                  runSpacing: PixoraSpacing.sm,
+                  spacing: LumesteadSpacing.sm,
+                  runSpacing: LumesteadSpacing.sm,
                   children: [
                     _Swatch(
                       'Background',
@@ -88,7 +88,7 @@ class _ComponentCatalogueScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _Section(
                 title: 'Typography Scale',
                 child: Column(
@@ -125,103 +125,103 @@ class _ComponentCatalogueScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _Section(
                 title: 'Buttons — All 7 States',
                 child: Wrap(
-                  spacing: PixoraSpacing.sm,
-                  runSpacing: PixoraSpacing.sm,
+                  spacing: LumesteadSpacing.sm,
+                  runSpacing: LumesteadSpacing.sm,
                   children: [
-                    PixoraButton(label: 'Default', onPressed: () {}),
-                    PixoraButton(
+                    LumesteadButton(label: 'Default', onPressed: () {}),
+                    LumesteadButton(
                       label: 'Hover',
-                      forcedState: PixoraControlVisualState.hover,
+                      forcedState: LumesteadControlVisualState.hover,
                       onPressed: () {},
                     ),
-                    PixoraButton(
+                    LumesteadButton(
                       label: 'Focus',
-                      forcedState: PixoraControlVisualState.focus,
+                      forcedState: LumesteadControlVisualState.focus,
                       onPressed: () {},
                     ),
-                    PixoraButton(
+                    LumesteadButton(
                       label: 'Pressed',
-                      forcedState: PixoraControlVisualState.pressed,
+                      forcedState: LumesteadControlVisualState.pressed,
                       onPressed: () {},
                     ),
-                    const PixoraButton(label: 'Disabled', onPressed: null),
-                    PixoraButton(
+                    const LumesteadButton(label: 'Disabled', onPressed: null),
+                    LumesteadButton(
                       label: 'Loading',
                       isLoading: true,
                       onPressed: () {},
                     ),
-                    PixoraButton(
+                    LumesteadButton(
                       label: 'Error',
-                      variant: PixoraButtonVariant.secondary,
+                      variant: LumesteadButtonVariant.secondary,
                       hasError: true,
                       onPressed: () {},
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _Section(
                 title: 'Icon Buttons, Dropdowns & Dialogs',
                 child: Wrap(
-                  spacing: PixoraSpacing.sm,
-                  runSpacing: PixoraSpacing.sm,
+                  spacing: LumesteadSpacing.sm,
+                  runSpacing: LumesteadSpacing.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    PixoraIconButton(
-                      icon: PixoraIcons.favorites,
+                    LumesteadIconButton(
+                      icon: LumesteadIcons.favorites,
                       tooltip: 'Default',
                       onPressed: () {},
                     ),
-                    PixoraIconButton(
-                      icon: PixoraIcons.favoritesFilled,
+                    LumesteadIconButton(
+                      icon: LumesteadIcons.favoritesFilled,
                       tooltip: 'Active tonal',
-                      variant: PixoraIconButtonVariant.tonal,
+                      variant: LumesteadIconButtonVariant.tonal,
                       isActive: true,
                       onPressed: () {},
                     ),
-                    PixoraIconButton(
-                      icon: PixoraIcons.info,
+                    LumesteadIconButton(
+                      icon: LumesteadIcons.info,
                       tooltip: 'Focus ring',
-                      forcedState: PixoraControlVisualState.focus,
+                      forcedState: LumesteadControlVisualState.focus,
                       onPressed: () {},
                     ),
-                    const PixoraIconButton(
-                      icon: PixoraIcons.delete,
+                    const LumesteadIconButton(
+                      icon: LumesteadIcons.delete,
                       tooltip: 'Disabled',
                       onPressed: null,
                     ),
-                    PixoraDropdown<String>(
+                    LumesteadDropdown<String>(
                       value: _dropdownVal,
                       options: const [
-                        PixoraDropdownOption(
+                        LumesteadDropdownOption(
                           value: 'newest',
                           label: 'Newest first',
                         ),
-                        PixoraDropdownOption(
+                        LumesteadDropdownOption(
                           value: 'oldest',
                           label: 'Oldest first',
                         ),
                       ],
                       onChanged: (v) => setState(() => _dropdownVal = v),
                     ),
-                    PixoraButton(
+                    LumesteadButton(
                       label: 'Show Toast',
-                      variant: PixoraButtonVariant.secondary,
+                      variant: LumesteadButtonVariant.secondary,
                       onPressed: () => ref
                           .read(toastQueueProvider.notifier)
                           .show(
-                            'Synced `.pixora/albums/` cleanly',
-                            tone: PixoraToastTone.success,
+                            'Synced `.lumestead/albums/` cleanly',
+                            tone: LumesteadToastTone.success,
                           ),
                     ),
-                    PixoraButton(
+                    LumesteadButton(
                       label: 'Open Dialog',
-                      variant: PixoraButtonVariant.secondary,
-                      onPressed: () => showPixoraDialog<void>(
+                      variant: LumesteadButtonVariant.secondary,
+                      onPressed: () => showLumesteadDialog<void>(
                         context: context,
                         title: 'Sample Editorial Dialog',
                         body: Text(
@@ -229,7 +229,7 @@ class _ComponentCatalogueScreenState
                           style: theme.typography.bodyMedium,
                         ),
                         actions: [
-                          PixoraButton(
+                          LumesteadButton(
                             label: 'Close',
                             onPressed: () => Navigator.of(context).pop(),
                           ),
@@ -239,20 +239,20 @@ class _ComponentCatalogueScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _Section(
                 title: 'Inputs & Search Field',
                 child: Column(
                   children: [
-                    PixoraSearchField(controller: _searchCtrl),
-                    const SizedBox(height: PixoraSpacing.sm),
-                    PixoraTextField(
+                    LumesteadSearchField(controller: _searchCtrl),
+                    const SizedBox(height: LumesteadSpacing.sm),
+                    LumesteadTextField(
                       controller: _inputDefault,
                       label: 'Album title (Default)',
-                      helperText: 'Saved as .pixora/albums/<uuid>.json',
+                      helperText: 'Saved as .lumestead/albums/<uuid>.json',
                     ),
-                    const SizedBox(height: PixoraSpacing.sm),
-                    PixoraTextField(
+                    const SizedBox(height: LumesteadSpacing.sm),
+                    LumesteadTextField(
                       controller: _inputError,
                       label: 'Target folder (Error)',
                       errorText: 'Relative path traversal (..) is not allowed.',
@@ -260,19 +260,19 @@ class _ComponentCatalogueScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               const _Section(
                 title: 'Upload Progress & Skeletons',
                 child: Column(
                   children: [
-                    PixoraUploadRow(
+                    LumesteadUploadRow(
                       fileName: 'IMG_4821_kyoto.jpg',
                       sizeLabel: '4.2 MB',
                       statusLabel: 'Uploading blob…',
                       progress: 0.68,
                     ),
-                    SizedBox(height: PixoraSpacing.xs),
-                    PixoraUploadRow(
+                    SizedBox(height: LumesteadSpacing.xs),
+                    LumesteadUploadRow(
                       fileName: 'raw_video_archive.mov',
                       sizeLabel: '112 MB',
                       statusLabel:
@@ -280,18 +280,18 @@ class _ComponentCatalogueScreenState
                       progress: 1.0,
                       isError: true,
                     ),
-                    SizedBox(height: PixoraSpacing.sm),
+                    SizedBox(height: LumesteadSpacing.sm),
                     Row(
                       children: [
-                        Expanded(child: PixoraSkeleton(height: 64)),
-                        SizedBox(width: PixoraSpacing.sm),
-                        Expanded(child: PixoraSkeleton(height: 64)),
+                        Expanded(child: LumesteadSkeleton(height: 64)),
+                        SizedBox(width: LumesteadSpacing.sm),
+                        Expanded(child: LumesteadSkeleton(height: 64)),
                       ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.xxl),
+              const SizedBox(height: LumesteadSpacing.xxl),
             ],
           ),
         ),
@@ -307,21 +307,21 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(PixoraSpacing.lg),
+      padding: const EdgeInsets.all(LumesteadSpacing.lg),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: PixoraRadius.mdAll,
+        borderRadius: LumesteadRadius.mdAll,
         border: Border.all(color: colors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.typography.titleMedium),
-          const SizedBox(height: PixoraSpacing.md),
+          const SizedBox(height: LumesteadSpacing.md),
           child,
         ],
       ),
@@ -337,13 +337,13 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     return Container(
       width: 150,
-      padding: const EdgeInsets.all(PixoraSpacing.sm),
+      padding: const EdgeInsets.all(LumesteadSpacing.sm),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: PixoraRadius.smAll,
+        borderRadius: LumesteadRadius.smAll,
         border: Border.all(color: theme.colors.hairline),
       ),
       child: Text(

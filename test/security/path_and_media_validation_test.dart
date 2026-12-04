@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/core/config/app_config.dart';
-import 'package:pixora/core/security/media_validator.dart';
+import 'package:lumestead/core/config/app_config.dart';
+import 'package:lumestead/core/security/media_validator.dart';
 
 void main() {
   group('MediaValidator', () {

@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/app/app.dart';
-import 'package:pixora/app/providers.dart';
+import 'package:lumestead/app/app.dart';
+import 'package:lumestead/app/providers.dart';
 
 void main() {
   Future<void> pumpApp(
@@ -19,7 +19,7 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: MediaQueryData(size: size),
-        child: const ProviderScope(child: PixoraApp()),
+        child: const ProviderScope(child: LumesteadApp()),
       ),
     );
     await tester.runAsync(
@@ -34,11 +34,11 @@ void main() {
       await pumpApp(tester);
 
       // Open repo picker from sidebar footer
-      await tester.tap(find.text('studio-pixora/memories-archive'));
+      await tester.tap(find.text('studio-lumestead/memories-archive'));
       await tester.pumpAndSettle();
 
       expect(find.text('Connected Repositories'), findsOneWidget);
-      await tester.tap(find.text('studio-pixora/field-notes-public'));
+      await tester.tap(find.text('studio-lumestead/field-notes-public'));
       await tester.pumpAndSettle();
 
       // Blocking warning must appear
@@ -51,13 +51,13 @@ void main() {
       expect(find.text('Public Repository Warning'), findsNothing);
 
       // Confirm switches to public repo
-      await tester.tap(find.text('studio-pixora/field-notes-public'));
+      await tester.tap(find.text('studio-lumestead/field-notes-public'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('I understand, open public repo'));
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('studio-pixora/field-notes-public'),
+        find.textContaining('studio-lumestead/field-notes-public'),
         findsWidgets,
       );
     },
@@ -66,7 +66,7 @@ void main() {
   testWidgets('all simulated QA states render cleanly', (tester) async {
     await pumpApp(tester);
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(PixoraApp)),
+      tester.element(find.byType(LumesteadApp)),
     );
 
     for (final s in [

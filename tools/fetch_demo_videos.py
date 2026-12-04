@@ -40,10 +40,10 @@ def main() -> int:
     videos = []
     for i, (title, url, src_url, author, dt) in enumerate(SOURCES, 1):
         tmp = VID_DIR / f"_tmp_{i}.webm"
-        mp4 = VID_DIR / f"pixora_clip_{i:02d}.mp4"
-        poster = VID_DIR / f"pixora_clip_{i:02d}_poster.jpg"
+        mp4 = VID_DIR / f"lumestead_clip_{i:02d}.mp4"
+        poster = VID_DIR / f"lumestead_clip_{i:02d}_poster.jpg"
         subprocess.run(
-            ["curl.exe", "-fsSL", "-A", "PixoraDemo/1.0", "-o", str(tmp), url],
+            ["curl.exe", "-fsSL", "-A", "LumesteadDemo/1.0", "-o", str(tmp), url],
             check=True,
         )
         subprocess.run(

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/providers/fake_storage_provider.dart';
 import '../data/providers/storage_provider.dart';
-import '../design_system/components/pixora_state_view.dart';
+import '../design_system/components/lumestead_state_view.dart';
 import '../domain/models/album.dart';
 import '../domain/models/media_item.dart';
 
@@ -210,7 +210,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         items: updated,
         albums: snapshot.albums,
         syncedAt: snapshot.syncedAt,
-        hasPixoraFolder: snapshot.hasPixoraFolder,
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
       ),
     );
   }
@@ -241,7 +241,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         items: updated,
         albums: snapshot.albums,
         syncedAt: snapshot.syncedAt,
-        hasPixoraFolder: snapshot.hasPixoraFolder,
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
       ),
     );
   }
@@ -270,7 +270,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         items: snapshot.items,
         albums: [album, ...snapshot.albums],
         syncedAt: snapshot.syncedAt,
-        hasPixoraFolder: snapshot.hasPixoraFolder,
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
       ),
     );
     return album;
@@ -315,7 +315,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         items: remaining,
         albums: snapshot.albums,
         syncedAt: snapshot.syncedAt,
-        hasPixoraFolder: snapshot.hasPixoraFolder,
+        hasLumesteadFolder: snapshot.hasLumesteadFolder,
       ),
     );
   }
@@ -390,17 +390,17 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
 });
 
 /// Toast notifications queue.
-class ToastNotifier extends Notifier<List<PixoraToastData>> {
+class ToastNotifier extends Notifier<List<LumesteadToastData>> {
   @override
-  List<PixoraToastData> build() => const [];
+  List<LumesteadToastData> build() => const [];
 
   void show(
     String message, {
-    PixoraToastTone tone = PixoraToastTone.info,
+    LumesteadToastTone tone = LumesteadToastTone.info,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
-    final toast = PixoraToastData(
+    final toast = LumesteadToastData(
       id: '${DateTime.now().microsecondsSinceEpoch}',
       message: message,
       tone: tone,
@@ -416,4 +416,6 @@ class ToastNotifier extends Notifier<List<PixoraToastData>> {
 }
 
 final toastQueueProvider =
-    NotifierProvider<ToastNotifier, List<PixoraToastData>>(ToastNotifier.new);
+    NotifierProvider<ToastNotifier, List<LumesteadToastData>>(
+      ToastNotifier.new,
+    );

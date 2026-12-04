@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/data/providers/github/github_auth_service.dart';
-import 'package:pixora/platform/secure_storage/secure_storage_adapter.dart';
+import 'package:lumestead/data/providers/github/github_auth_service.dart';
+import 'package:lumestead/platform/secure_storage/secure_storage_adapter.dart';
 
 void main() {
   test('SingleFlightTokenCoordinator coalesces concurrent refreshes', () async {

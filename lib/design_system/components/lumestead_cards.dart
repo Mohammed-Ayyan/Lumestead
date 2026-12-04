@@ -2,17 +2,17 @@ import 'package:flutter/widgets.dart';
 
 import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
-import '../icons/pixora_icons.dart';
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
-import 'pixora_button.dart';
-import 'pixora_icon_button.dart';
+import '../icons/lumestead_icons.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
+import 'lumestead_button.dart';
+import 'lumestead_icon_button.dart';
 
 /// Editorial photo/video tile supporting hover actions, multi-select state,
 /// keyboard focus highlight, video duration badge, and display-size decoding.
-class PixoraMediaTile extends StatefulWidget {
-  const PixoraMediaTile({
+class LumesteadMediaTile extends StatefulWidget {
+  const LumesteadMediaTile({
     super.key,
     required this.item,
     required this.onOpen,
@@ -34,18 +34,21 @@ class PixoraMediaTile extends StatefulWidget {
   final int decodeWidthPx;
 
   @override
-  State<PixoraMediaTile> createState() => _PixoraMediaTileState();
+  State<LumesteadMediaTile> createState() => _LumesteadMediaTileState();
 }
 
-class _PixoraMediaTileState extends State<PixoraMediaTile> {
+class _LumesteadMediaTileState extends State<LumesteadMediaTile> {
   bool _hovered = false;
   bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final duration = PixoraMotion.effectiveDuration(context, PixoraMotion.fast);
+    final duration = LumesteadMotion.effectiveDuration(
+      context,
+      LumesteadMotion.fast,
+    );
 
     final assetPath = widget.item.isVideo
         ? widget.item.bundledPosterAssetPath
@@ -86,13 +89,13 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
               : (d) => widget.onSecondaryTap!(d.globalPosition),
           child: AnimatedContainer(
             duration: duration,
-            curve: PixoraMotion.standard,
+            curve: LumesteadMotion.standard,
             padding: EdgeInsets.all(widget.isSelected ? 4 : 0),
             decoration: BoxDecoration(
               color: widget.isSelected
                   ? colors.accentPrimarySubtle
                   : colors.surface,
-              borderRadius: PixoraRadius.smAll,
+              borderRadius: LumesteadRadius.smAll,
               border: Border.all(
                 color: _focused
                     ? colors.focusRing
@@ -100,12 +103,12 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                           ? colors.accentPrimary
                           : colors.hairline),
                 width: _focused || widget.isSelected
-                    ? PixoraSizes.focusRingWidth
-                    : PixoraSizes.borderHairline,
+                    ? LumesteadSizes.focusRingWidth
+                    : LumesteadSizes.borderHairline,
               ),
             ),
             child: ClipRRect(
-              borderRadius: PixoraRadius.xsAll,
+              borderRadius: LumesteadRadius.xsAll,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -122,17 +125,17 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                         if (wasSync) return child;
                         return AnimatedOpacity(
                           opacity: frame == null ? 0 : 1,
-                          duration: PixoraMotion.effectiveDuration(
+                          duration: LumesteadMotion.effectiveDuration(
                             context,
-                            PixoraMotion.normal,
+                            LumesteadMotion.normal,
                           ),
-                          curve: PixoraMotion.decelerate,
+                          curve: LumesteadMotion.decelerate,
                           child: child,
                         );
                       },
                       errorBuilder: (_, _, _) => Center(
                         child: Icon(
-                          PixoraIcons.error,
+                          LumesteadIcons.error,
                           color: colors.textSecondary,
                         ),
                       ),
@@ -166,8 +169,8 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onToggleSelect,
                         child: SizedBox(
-                          width: PixoraSizes.minTouchTarget,
-                          height: PixoraSizes.minTouchTarget,
+                          width: LumesteadSizes.minTouchTarget,
+                          height: LumesteadSizes.minTouchTarget,
                           child: Center(
                             child: Container(
                               width: 24,
@@ -176,7 +179,7 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                                 color: widget.isSelected
                                     ? colors.accentPrimary
                                     : colors.overlaySurface,
-                                borderRadius: PixoraRadius.pillAll,
+                                borderRadius: LumesteadRadius.pillAll,
                                 border: Border.all(
                                   color: widget.isSelected
                                       ? colors.accentPrimary
@@ -186,7 +189,7 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                               ),
                               child: widget.isSelected
                                   ? Icon(
-                                      PixoraIcons.check,
+                                      LumesteadIcons.check,
                                       size: 14,
                                       color: colors.accentPrimaryInk,
                                     )
@@ -202,14 +205,14 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                     Positioned(
                       top: 2,
                       right: 2,
-                      child: PixoraIconButton(
+                      child: LumesteadIconButton(
                         icon: widget.item.isFavorite
-                            ? PixoraIcons.favoritesFilled
-                            : PixoraIcons.favorites,
+                            ? LumesteadIcons.favoritesFilled
+                            : LumesteadIcons.favorites,
                         tooltip: widget.item.isFavorite
                             ? 'Remove from favourites'
                             : 'Favourite',
-                        variant: PixoraIconButtonVariant.overlay,
+                        variant: LumesteadIconButtonVariant.overlay,
                         isActive: widget.item.isFavorite,
                         activeColor: colors.accentSecondary,
                         onPressed: widget.onToggleFavorite,
@@ -218,22 +221,22 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
                   // Bottom-right video duration pill
                   if (widget.item.isVideo)
                     Positioned(
-                      bottom: PixoraSpacing.xs,
-                      right: PixoraSpacing.xs,
+                      bottom: LumesteadSpacing.xs,
+                      right: LumesteadSpacing.xs,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: PixoraSpacing.xs,
+                          horizontal: LumesteadSpacing.xs,
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: colors.overlaySurface,
-                          borderRadius: PixoraRadius.pillAll,
+                          borderRadius: LumesteadRadius.pillAll,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              PixoraIcons.play,
+                              LumesteadIcons.play,
                               size: 13,
                               color: colors.overlayInk,
                             ),
@@ -259,8 +262,8 @@ class _PixoraMediaTileState extends State<PixoraMediaTile> {
 }
 
 /// Editorial album card with cover preview, kind badge, and item count.
-class PixoraAlbumCard extends StatefulWidget {
-  const PixoraAlbumCard({
+class LumesteadAlbumCard extends StatefulWidget {
+  const LumesteadAlbumCard({
     super.key,
     required this.album,
     required this.itemCount,
@@ -274,16 +277,16 @@ class PixoraAlbumCard extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<PixoraAlbumCard> createState() => _PixoraAlbumCardState();
+  State<LumesteadAlbumCard> createState() => _LumesteadAlbumCardState();
 }
 
-class _PixoraAlbumCardState extends State<PixoraAlbumCard> {
+class _LumesteadAlbumCardState extends State<LumesteadAlbumCard> {
   bool _hovered = false;
   bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final coverPath = widget.coverItem?.isVideo == true
         ? widget.coverItem?.bundledPosterAssetPath
@@ -311,24 +314,24 @@ class _PixoraAlbumCardState extends State<PixoraAlbumCard> {
             children: [
               Expanded(
                 child: AnimatedContainer(
-                  duration: PixoraMotion.effectiveDuration(
+                  duration: LumesteadMotion.effectiveDuration(
                     context,
-                    PixoraMotion.fast,
+                    LumesteadMotion.fast,
                   ),
                   decoration: BoxDecoration(
                     color: colors.surfaceRaised,
-                    borderRadius: PixoraRadius.mdAll,
+                    borderRadius: LumesteadRadius.mdAll,
                     border: Border.all(
                       color: _focused
                           ? colors.focusRing
                           : (_hovered ? colors.textSecondary : colors.hairline),
                       width: _focused
-                          ? PixoraSizes.focusRingWidth
-                          : PixoraSizes.borderHairline,
+                          ? LumesteadSizes.focusRingWidth
+                          : LumesteadSizes.borderHairline,
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: PixoraRadius.mdAll,
+                    borderRadius: LumesteadRadius.mdAll,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -343,31 +346,31 @@ class _PixoraAlbumCardState extends State<PixoraAlbumCard> {
                         else
                           Center(
                             child: Icon(
-                              PixoraIcons.albums,
-                              size: PixoraSizes.iconXl,
+                              LumesteadIcons.albums,
+                              size: LumesteadSizes.iconXl,
                               color: colors.textSecondary,
                             ),
                           ),
                         if (widget.album.kind != AlbumKind.curated)
                           Positioned(
-                            top: PixoraSpacing.xs,
-                            left: PixoraSpacing.xs,
+                            top: LumesteadSpacing.xs,
+                            left: LumesteadSpacing.xs,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: PixoraSpacing.xs,
+                                horizontal: LumesteadSpacing.xs,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
                                 color: colors.overlaySurface,
-                                borderRadius: PixoraRadius.pillAll,
+                                borderRadius: LumesteadRadius.pillAll,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     widget.album.kind == AlbumKind.smart
-                                        ? PixoraIcons.smartAlbum
-                                        : PixoraIcons.folder,
+                                        ? LumesteadIcons.smartAlbum
+                                        : LumesteadIcons.folder,
                                     size: 12,
                                     color: colors.overlayInk,
                                   ),
@@ -389,7 +392,7 @@ class _PixoraAlbumCardState extends State<PixoraAlbumCard> {
                   ),
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.xs),
+              const SizedBox(height: LumesteadSpacing.xs),
               Text(
                 widget.album.name,
                 maxLines: 1,
@@ -409,8 +412,8 @@ class _PixoraAlbumCardState extends State<PixoraAlbumCard> {
 }
 
 /// Contextual multi-selection bar docked at the bottom when items are selected.
-class PixoraSelectionBar extends StatelessWidget {
-  const PixoraSelectionBar({
+class LumesteadSelectionBar extends StatelessWidget {
+  const LumesteadSelectionBar({
     super.key,
     required this.selectedCount,
     required this.onClear,
@@ -429,45 +432,45 @@ class PixoraSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: PixoraSpacing.md,
-        vertical: PixoraSpacing.sm,
+        horizontal: LumesteadSpacing.md,
+        vertical: LumesteadSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: colors.surfaceRaised,
-        borderRadius: PixoraRadius.lgAll,
+        borderRadius: LumesteadRadius.lgAll,
         border: Border.all(color: colors.hairline),
       ),
       child: Wrap(
-        spacing: PixoraSpacing.sm,
-        runSpacing: PixoraSpacing.xs,
+        spacing: LumesteadSpacing.sm,
+        runSpacing: LumesteadSpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text('$selectedCount selected', style: theme.typography.titleMedium),
-          PixoraButton(
+          LumesteadButton(
             label: 'Favourite',
-            leadingIcon: PixoraIcons.favorites,
-            variant: PixoraButtonVariant.secondary,
+            leadingIcon: LumesteadIcons.favorites,
+            variant: LumesteadButtonVariant.secondary,
             onPressed: canWrite ? onFavoriteSelected : null,
           ),
-          PixoraButton(
+          LumesteadButton(
             label: 'Add to album',
-            leadingIcon: PixoraIcons.albums,
-            variant: PixoraButtonVariant.secondary,
+            leadingIcon: LumesteadIcons.albums,
+            variant: LumesteadButtonVariant.secondary,
             onPressed: canWrite ? onAddToAlbum : null,
           ),
-          PixoraButton(
+          LumesteadButton(
             label: 'Delete',
-            leadingIcon: PixoraIcons.delete,
-            variant: PixoraButtonVariant.danger,
+            leadingIcon: LumesteadIcons.delete,
+            variant: LumesteadButtonVariant.danger,
             onPressed: canWrite ? onDeleteSelected : null,
           ),
-          PixoraIconButton(
-            icon: PixoraIcons.close,
+          LumesteadIconButton(
+            icon: LumesteadIcons.close,
             tooltip: 'Clear selection',
             onPressed: onClear,
           ),
@@ -478,8 +481,8 @@ class PixoraSelectionBar extends StatelessWidget {
 }
 
 /// Upload queue row displaying file metadata, progress bar, and retry/cancel.
-class PixoraUploadRow extends StatelessWidget {
-  const PixoraUploadRow({
+class LumesteadUploadRow extends StatelessWidget {
+  const LumesteadUploadRow({
     super.key,
     required this.fileName,
     required this.sizeLabel,
@@ -502,17 +505,17 @@ class PixoraUploadRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final barColor = isError
         ? colors.danger
         : (isDuplicate ? colors.accentSecondary : colors.accentPrimary);
 
     return Container(
-      padding: const EdgeInsets.all(PixoraSpacing.sm),
+      padding: const EdgeInsets.all(LumesteadSpacing.sm),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: PixoraRadius.mdAll,
+        borderRadius: LumesteadRadius.mdAll,
         border: Border.all(color: isError ? colors.danger : colors.hairline),
       ),
       child: Column(
@@ -540,22 +543,22 @@ class PixoraUploadRow extends StatelessWidget {
                 ),
               ),
               if (isError && onRetry != null)
-                PixoraIconButton(
-                  icon: PixoraIcons.refresh,
+                LumesteadIconButton(
+                  icon: LumesteadIcons.refresh,
                   tooltip: 'Retry upload',
                   onPressed: onRetry,
                 ),
               if (onCancel != null)
-                PixoraIconButton(
-                  icon: PixoraIcons.close,
+                LumesteadIconButton(
+                  icon: LumesteadIcons.close,
                   tooltip: 'Cancel upload',
                   onPressed: onCancel,
                 ),
             ],
           ),
-          const SizedBox(height: PixoraSpacing.xs),
+          const SizedBox(height: LumesteadSpacing.xs),
           ClipRRect(
-            borderRadius: PixoraRadius.pillAll,
+            borderRadius: LumesteadRadius.pillAll,
             child: Container(
               height: 4,
               color: colors.surfaceRaised,

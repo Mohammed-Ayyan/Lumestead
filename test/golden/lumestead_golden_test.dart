@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/app/app.dart';
-import 'package:pixora/app/providers.dart';
+import 'package:lumestead/app/app.dart';
+import 'package:lumestead/app/providers.dart';
 
 void main() {
   Future<void> captureViewport(
@@ -22,7 +22,7 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: MediaQueryData(size: size),
-        child: const ProviderScope(child: PixoraApp()),
+        child: const ProviderScope(child: LumesteadApp()),
       ),
     );
     await tester.runAsync(
@@ -31,7 +31,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(PixoraApp)),
+      tester.element(find.byType(LumesteadApp)),
     );
     container.read(brightnessProvider.notifier).setBrightness(brightness);
     await tester.pumpAndSettle();
@@ -52,7 +52,7 @@ void main() {
     }
 
     await expectLater(
-      find.byType(PixoraApp),
+      find.byType(LumesteadApp),
       matchesGoldenFile(goldenRelativePath),
     );
   }

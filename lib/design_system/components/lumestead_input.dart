@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 
-import '../icons/pixora_icons.dart';
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
-import 'pixora_button.dart';
+import '../icons/lumestead_icons.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
+import 'lumestead_button.dart';
 
 /// Widgets-layer text field with label, helper/error message, focus ring, and
 /// optional leading/trailing widgets.
-class PixoraTextField extends StatefulWidget {
-  const PixoraTextField({
+class LumesteadTextField extends StatefulWidget {
+  const LumesteadTextField({
     super.key,
     required this.controller,
     this.focusNode,
@@ -38,13 +38,13 @@ class PixoraTextField extends StatefulWidget {
   final bool readOnly;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final PixoraControlVisualState? forcedState;
+  final LumesteadControlVisualState? forcedState;
 
   @override
-  State<PixoraTextField> createState() => _PixoraTextFieldState();
+  State<LumesteadTextField> createState() => _LumesteadTextFieldState();
 }
 
-class _PixoraTextFieldState extends State<PixoraTextField> {
+class _LumesteadTextFieldState extends State<LumesteadTextField> {
   late final FocusNode _internalFocusNode = FocusNode();
   bool _focused = false;
   bool _hovered = false;
@@ -70,20 +70,23 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final duration = PixoraMotion.effectiveDuration(context, PixoraMotion.fast);
+    final duration = LumesteadMotion.effectiveDuration(
+      context,
+      LumesteadMotion.fast,
+    );
 
     final isDisabled =
         !widget.enabled ||
-        widget.forcedState == PixoraControlVisualState.disabled;
+        widget.forcedState == LumesteadControlVisualState.disabled;
     final hasError =
         (widget.errorText != null && widget.errorText!.isNotEmpty) ||
-        widget.forcedState == PixoraControlVisualState.error;
+        widget.forcedState == LumesteadControlVisualState.error;
     final isFocused =
-        _focused || widget.forcedState == PixoraControlVisualState.focus;
+        _focused || widget.forcedState == LumesteadControlVisualState.focus;
     final isHovered =
-        _hovered || widget.forcedState == PixoraControlVisualState.hover;
+        _hovered || widget.forcedState == LumesteadControlVisualState.hover;
 
     final borderColor = hasError
         ? colors.danger
@@ -92,7 +95,7 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
               : (isHovered ? colors.textSecondary : colors.hairline));
 
     return Opacity(
-      opacity: isDisabled ? PixoraOpacity.disabled : 1.0,
+      opacity: isDisabled ? LumesteadOpacity.disabled : 1.0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -104,7 +107,7 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
                 color: colors.textSecondary,
               ),
             ),
-            const SizedBox(height: PixoraSpacing.xxs),
+            const SizedBox(height: LumesteadSpacing.xxs),
           ],
           MouseRegion(
             onEnter: (_) => setState(() => _hovered = true),
@@ -113,22 +116,22 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
               onTap: isDisabled ? null : () => _focusNode.requestFocus(),
               child: AnimatedContainer(
                 duration: duration,
-                curve: PixoraMotion.standard,
+                curve: LumesteadMotion.standard,
                 constraints: const BoxConstraints(
-                  minHeight: PixoraSizes.inputHeight,
+                  minHeight: LumesteadSizes.inputHeight,
                 ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: PixoraSpacing.sm,
-                  vertical: PixoraSpacing.xs,
+                  horizontal: LumesteadSpacing.sm,
+                  vertical: LumesteadSpacing.xs,
                 ),
                 decoration: BoxDecoration(
                   color: colors.surface,
-                  borderRadius: PixoraRadius.smAll,
+                  borderRadius: LumesteadRadius.smAll,
                   border: Border.all(
                     color: borderColor,
                     width: isFocused || hasError
-                        ? PixoraSizes.focusRingWidth
-                        : PixoraSizes.borderHairline,
+                        ? LumesteadSizes.focusRingWidth
+                        : LumesteadSizes.borderHairline,
                   ),
                 ),
                 child: Row(
@@ -136,10 +139,10 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
                     if (widget.leadingIcon != null) ...[
                       Icon(
                         widget.leadingIcon,
-                        size: PixoraSizes.iconSm,
+                        size: LumesteadSizes.iconSm,
                         color: colors.textSecondary,
                       ),
-                      const SizedBox(width: PixoraSpacing.xs),
+                      const SizedBox(width: LumesteadSpacing.xs),
                     ],
                     Expanded(
                       child: Stack(
@@ -177,7 +180,7 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
                       ),
                     ),
                     if (widget.trailing != null) ...[
-                      const SizedBox(width: PixoraSpacing.xs),
+                      const SizedBox(width: LumesteadSpacing.xs),
                       widget.trailing!,
                     ],
                   ],
@@ -186,13 +189,13 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
             ),
           ),
           if (hasError) ...[
-            const SizedBox(height: PixoraSpacing.xxs),
+            const SizedBox(height: LumesteadSpacing.xxs),
             Text(
               widget.errorText ?? 'Check this value and try again.',
               style: theme.typography.caption.copyWith(color: colors.danger),
             ),
           ] else if (widget.helperText != null) ...[
-            const SizedBox(height: PixoraSpacing.xxs),
+            const SizedBox(height: LumesteadSpacing.xxs),
             Text(widget.helperText!, style: theme.typography.caption),
           ],
         ],
@@ -202,8 +205,8 @@ class _PixoraTextFieldState extends State<PixoraTextField> {
 }
 
 /// Editorial pill search bar with clear action and optional keyboard shortcut badge.
-class PixoraSearchField extends StatelessWidget {
-  const PixoraSearchField({
+class LumesteadSearchField extends StatelessWidget {
+  const LumesteadSearchField({
     super.key,
     required this.controller,
     this.focusNode,
@@ -224,17 +227,17 @@ class PixoraSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        return PixoraTextField(
+        return LumesteadTextField(
           controller: controller,
           focusNode: focusNode,
           placeholder: placeholder,
-          leadingIcon: PixoraIcons.search,
+          leadingIcon: LumesteadIcons.search,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
           trailing: value.text.isNotEmpty
@@ -247,10 +250,10 @@ class PixoraSearchField extends StatelessWidget {
                       onClear?.call();
                     },
                     child: Container(
-                      padding: const EdgeInsets.all(PixoraSpacing.xxs),
+                      padding: const EdgeInsets.all(LumesteadSpacing.xxs),
                       child: Icon(
-                        PixoraIcons.close,
-                        size: PixoraSizes.iconSm,
+                        LumesteadIcons.close,
+                        size: LumesteadSizes.iconSm,
                         color: colors.textSecondary,
                       ),
                     ),
@@ -259,12 +262,12 @@ class PixoraSearchField extends StatelessWidget {
               : (shortcutHint != null && !theme.isCompact
                     ? Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: PixoraSpacing.xs,
+                          horizontal: LumesteadSpacing.xs,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
                           color: colors.surfaceRaised,
-                          borderRadius: PixoraRadius.xsAll,
+                          borderRadius: LumesteadRadius.xsAll,
                           border: Border.all(color: colors.hairline),
                         ),
                         child: Text(

@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' as mui;
 
-/// Centralised icon registry for PIXORA.
+/// Centralised icon registry for Lumestead.
 ///
 /// Isolates `package:material_ui` icon glyphs so feature screens and design
-/// system components depend solely on `PixoraIcons` and `package:flutter/widgets.dart`.
-class PixoraIcons {
-  const PixoraIcons._();
+/// system components depend solely on `LumesteadIcons` and `package:flutter/widgets.dart`.
+class LumesteadIcons {
+  const LumesteadIcons._();
 
   static const IconData library = mui.Icons.photo_library_outlined;
   static const IconData libraryFilled = mui.Icons.photo_library;

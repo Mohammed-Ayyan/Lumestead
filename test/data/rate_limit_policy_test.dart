@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/data/providers/github/rate_limit_policy.dart';
+import 'package:lumestead/data/providers/github/rate_limit_policy.dart';
 
 void main() {
   test('RateLimitPolicy respects Retry-After and caps at maxDelay', () {

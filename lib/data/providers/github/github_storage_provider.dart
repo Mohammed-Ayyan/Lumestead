@@ -6,7 +6,7 @@ import '../../../core/logging/sensitive_redactor.dart';
 import '../../../core/security/media_validator.dart';
 import '../../../domain/models/album.dart';
 import '../../../domain/models/media_item.dart';
-import '../../metadata/pixora_metadata_codec.dart';
+import '../../metadata/lumestead_metadata_codec.dart';
 import '../storage_provider.dart';
 import 'rate_limit_policy.dart';
 
@@ -57,7 +57,7 @@ class GitHubStorageProvider implements StorageProvider {
     required this._transport,
     required this._tokenProvider,
     this.readOnlyPreview = false,
-    this.actorId = 'pixora-client',
+    this.actorId = 'lumestead-client',
     this.rateLimitPolicy = const RateLimitPolicy(),
   });
 
@@ -166,8 +166,8 @@ class GitHubStorageProvider implements StorageProvider {
         ? await _traverseSubtrees(repo, branch.headCommitSha)
         : (treeMap['tree'] as List<dynamic>).cast<Map<String, dynamic>>();
 
-    final hasPixora = entries.any(
-      (e) => (e['path'] as String? ?? '').startsWith('.pixora/'),
+    final hasLumestead = entries.any(
+      (e) => (e['path'] as String? ?? '').startsWith('.lumestead/'),
     );
 
     final favShas = await _loadFavoriteShas(repo, branch, entries);
@@ -179,7 +179,7 @@ class GitHubStorageProvider implements StorageProvider {
     for (final entry in entries) {
       if (entry['type'] != 'blob') continue;
       final path = entry['path'] as String? ?? '';
-      if (path.startsWith('.pixora/')) continue;
+      if (path.startsWith('.lumestead/')) continue;
       if (normalizedRoot.isNotEmpty && !path.startsWith('$normalizedRoot/')) {
         continue;
       }
@@ -212,7 +212,7 @@ class GitHubStorageProvider implements StorageProvider {
       items: items,
       albums: albums,
       syncedAt: DateTime.now().toUtc(),
-      hasPixoraFolder: hasPixora,
+      hasLumesteadFolder: hasLumestead,
     );
     _snapshotCache[cacheKey] = snapshot;
     return snapshot;
@@ -256,7 +256,7 @@ class GitHubStorageProvider implements StorageProvider {
     List<Map<String, dynamic>> entries,
   ) async {
     final favEntry = entries
-        .where((e) => e['path'] == '.pixora/favorites.json')
+        .where((e) => e['path'] == '.lumestead/favorites.json')
         .firstOrNull;
     if (favEntry == null) return const {};
     final raw = await _fetchBlobUtf8(repo, favEntry['sha'] as String);
@@ -274,7 +274,7 @@ class GitHubStorageProvider implements StorageProvider {
   ) async {
     final albumEntries = entries.where((e) {
       final p = e['path'] as String? ?? '';
-      return p.startsWith('.pixora/albums/') && p.endsWith('.json');
+      return p.startsWith('.lumestead/albums/') && p.endsWith('.json');
     });
     final albums = <Album>[];
     for (final entry in albumEntries) {
@@ -345,11 +345,11 @@ class GitHubStorageProvider implements StorageProvider {
       repo: repo,
       branchName: branch.name,
       commitMessage: isFavorite
-          ? 'pixora: favourite ${item.fileName}'
-          : 'pixora: unfavourite ${item.fileName}',
+          ? 'lumestead: favourite ${item.fileName}'
+          : 'lumestead: unfavourite ${item.fileName}',
       buildChanges: (currentHeadSha, treeEntries) async {
         final existingEntry = treeEntries
-            .where((e) => e['path'] == '.pixora/favorites.json')
+            .where((e) => e['path'] == '.lumestead/favorites.json')
             .firstOrNull;
         final now = DateTime.now().toUtc();
         final remoteDoc = existingEntry == null
@@ -371,8 +371,13 @@ class GitHubStorageProvider implements StorageProvider {
             ),
           },
         );
-        final merged = PixoraMetadataMerger.mergeFavorites(remoteDoc, localDoc);
-        return {'.pixora/favorites.json': utf8.encode(merged.toJsonString())};
+        final merged = LumesteadMetadataMerger.mergeFavorites(
+          remoteDoc,
+          localDoc,
+        );
+        return {
+          '.lumestead/favorites.json': utf8.encode(merged.toJsonString()),
+        };
       },
     );
   }
@@ -410,9 +415,9 @@ class GitHubStorageProvider implements StorageProvider {
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'pixora: create album "$name"',
+      commitMessage: 'lumestead: create album "$name"',
       buildChanges: (_, _) async => {
-        '.pixora/albums/$albumId.json': utf8.encode(doc.toJsonString()),
+        '.lumestead/albums/$albumId.json': utf8.encode(doc.toJsonString()),
       },
     );
 
@@ -438,11 +443,11 @@ class GitHubStorageProvider implements StorageProvider {
     required List<MediaItem> items,
   }) async {
     _assertWritable();
-    final albumPath = '.pixora/albums/$albumId.json';
+    final albumPath = '.lumestead/albums/$albumId.json';
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'pixora: add ${items.length} item(s) to album',
+      commitMessage: 'lumestead: add ${items.length} item(s) to album',
       buildChanges: (_, treeEntries) async {
         final entry = treeEntries
             .where((e) => e['path'] == albumPath)
@@ -474,7 +479,7 @@ class GitHubStorageProvider implements StorageProvider {
               ),
           },
         );
-        final merged = PixoraMetadataMerger.mergeAlbum(remoteDoc, localDoc);
+        final merged = LumesteadMetadataMerger.mergeAlbum(remoteDoc, localDoc);
         return {albumPath: utf8.encode(merged.toJsonString())};
       },
     );
@@ -502,7 +507,7 @@ class GitHubStorageProvider implements StorageProvider {
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'pixora: rename ${item.fileName} -> $newFileName',
+      commitMessage: 'lumestead: rename ${item.fileName} -> $newFileName',
       buildTreeEdits: (_, _) async => [
         {'path': item.path, 'mode': '100644', 'type': 'blob', 'sha': null},
         {
@@ -529,7 +534,7 @@ class GitHubStorageProvider implements StorageProvider {
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
-      commitMessage: 'pixora: remove ${items.length} file(s) from branch',
+      commitMessage: 'lumestead: remove ${items.length} file(s) from branch',
       buildTreeEdits: (_, _) async => [
         for (final item in items)
           {'path': item.path, 'mode': '100644', 'type': 'blob', 'sha': null},

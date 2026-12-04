@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/data/providers/github/github_storage_provider.dart';
-import 'package:pixora/data/providers/storage_provider.dart';
+import 'package:lumestead/data/providers/github/github_storage_provider.dart';
+import 'package:lumestead/data/providers/storage_provider.dart';
 
 class FakeGitHubTransport implements GitHubHttpTransport {
   final List<

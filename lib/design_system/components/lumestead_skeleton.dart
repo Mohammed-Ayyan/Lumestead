@@ -1,16 +1,16 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
 
 /// Tokenized shimmer placeholder that disables animation under Reduced Motion.
-class PixoraSkeleton extends StatefulWidget {
-  const PixoraSkeleton({
+class LumesteadSkeleton extends StatefulWidget {
+  const LumesteadSkeleton({
     super.key,
     this.width,
     this.height,
-    this.borderRadius = PixoraRadius.smAll,
+    this.borderRadius = LumesteadRadius.smAll,
   });
 
   final double? width;
@@ -18,14 +18,14 @@ class PixoraSkeleton extends StatefulWidget {
   final BorderRadius borderRadius;
 
   @override
-  State<PixoraSkeleton> createState() => _PixoraSkeletonState();
+  State<LumesteadSkeleton> createState() => _LumesteadSkeletonState();
 }
 
-class _PixoraSkeletonState extends State<PixoraSkeleton>
+class _LumesteadSkeletonState extends State<LumesteadSkeleton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: PixoraMotion.skeletonCycle,
+    duration: LumesteadMotion.skeletonCycle,
   )..repeat(reverse: true);
 
   @override
@@ -36,7 +36,7 @@ class _PixoraSkeletonState extends State<PixoraSkeleton>
 
   @override
   Widget build(BuildContext context) {
-    final colors = PixoraTheme.of(context).colors;
+    final colors = LumesteadTheme.of(context).colors;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     if (reducedMotion) {

@@ -3,17 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../data/providers/storage_provider.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/components/pixora_dialog.dart';
-import '../../design_system/components/pixora_state_view.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_state_view.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 
 /// Opens the repository switcher sheet with Rule A6.4 blocking confirmation
 /// whenever a public repository is selected.
 Future<void> showRepositoryPickerSheet(BuildContext context, WidgetRef ref) {
-  return showPixoraSheet(
+  return showLumesteadSheet(
     context: context,
     title: 'Connected Repositories',
     child: _RepositoryListBody(ref: ref),
@@ -26,14 +26,14 @@ class _RepositoryListBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef widgetRef) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final reposAsync = widgetRef.watch(repositoriesProvider);
     final activeRepo = widgetRef.watch(activeRepositoryProvider);
 
     return reposAsync.when(
       loading: () => const Padding(
-        padding: EdgeInsets.all(PixoraSpacing.lg),
+        padding: EdgeInsets.all(LumesteadSpacing.lg),
         child: Text('Loading repositories…'),
       ),
       error: (_, _) => const Text('Unable to load repositories.'),
@@ -43,22 +43,22 @@ class _RepositoryListBody extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'PIXORA stores photos inside your own GitHub repositories. Private repositories are strongly recommended.',
+              'Lumestead stores photos inside your own GitHub repositories. Private repositories are strongly recommended.',
               style: theme.typography.caption,
             ),
-            const SizedBox(height: PixoraSpacing.md),
+            const SizedBox(height: LumesteadSpacing.md),
             for (final repo in repos)
               Padding(
-                padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
+                padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
                 child: GestureDetector(
                   onTap: () => _handleRepoTap(context, widgetRef, repo),
                   child: Container(
-                    padding: const EdgeInsets.all(PixoraSpacing.md),
+                    padding: const EdgeInsets.all(LumesteadSpacing.md),
                     decoration: BoxDecoration(
                       color: activeRepo?.id == repo.id
                           ? colors.accentPrimarySubtle
                           : colors.surfaceRaised,
-                      borderRadius: PixoraRadius.mdAll,
+                      borderRadius: LumesteadRadius.mdAll,
                       border: Border.all(
                         color: activeRepo?.id == repo.id
                             ? colors.accentPrimary
@@ -69,14 +69,14 @@ class _RepositoryListBody extends ConsumerWidget {
                       children: [
                         Icon(
                           repo.isPublic
-                              ? PixoraIcons.publicGlobe
-                              : PixoraIcons.lock,
-                          size: PixoraSizes.iconMd,
+                              ? LumesteadIcons.publicGlobe
+                              : LumesteadIcons.lock,
+                          size: LumesteadSizes.iconMd,
                           color: repo.isPublic
                               ? colors.warning
                               : colors.accentPrimary,
                         ),
-                        const SizedBox(width: PixoraSpacing.sm),
+                        const SizedBox(width: LumesteadSpacing.sm),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,8 +94,8 @@ class _RepositoryListBody extends ConsumerWidget {
                         ),
                         if (activeRepo?.id == repo.id)
                           Icon(
-                            PixoraIcons.check,
-                            size: PixoraSizes.iconMd,
+                            LumesteadIcons.check,
+                            size: LumesteadSizes.iconMd,
                             color: colors.accentPrimary,
                           ),
                       ],
@@ -119,13 +119,16 @@ class _RepositoryListBody extends ConsumerWidget {
       Navigator.of(context).pop();
       widgetRef
           .read(toastQueueProvider.notifier)
-          .show('Switched to ${repo.fullName}', tone: PixoraToastTone.success);
+          .show(
+            'Switched to ${repo.fullName}',
+            tone: LumesteadToastTone.success,
+          );
       return;
     }
 
     // Rule A6.4: Blocking warning before opening a public repository.
-    final theme = PixoraTheme.of(context);
-    final confirmed = await showPixoraDialog<bool>(
+    final theme = LumesteadTheme.of(context);
+    final confirmed = await showLumesteadDialog<bool>(
       context: context,
       barrierDismissible: false,
       title: 'Public Repository Warning',
@@ -139,22 +142,22 @@ class _RepositoryListBody extends ConsumerWidget {
               color: theme.colors.warning,
             ),
           ),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           Text(
-            'Every photo, video, and embedded EXIF metadata (including GPS coordinates and camera serial numbers) in a public repository is world-readable by anyone on the internet. PIXORA recommends stripping location EXIF before uploading.',
+            'Every photo, video, and embedded EXIF metadata (including GPS coordinates and camera serial numbers) in a public repository is world-readable by anyone on the internet. Lumestead recommends stripping location EXIF before uploading.',
             style: theme.typography.bodyMedium,
           ),
         ],
       ),
       actions: [
-        PixoraButton(
+        LumesteadButton(
           label: 'Cancel',
-          variant: PixoraButtonVariant.secondary,
+          variant: LumesteadButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(false),
         ),
-        PixoraButton(
+        LumesteadButton(
           label: 'I understand, open public repo',
-          variant: PixoraButtonVariant.danger,
+          variant: LumesteadButtonVariant.danger,
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],
@@ -167,7 +170,7 @@ class _RepositoryListBody extends ConsumerWidget {
           .read(toastQueueProvider.notifier)
           .show(
             'Opened public repository ${repo.fullName}',
-            tone: PixoraToastTone.warning,
+            tone: LumesteadToastTone.warning,
           );
     }
   }

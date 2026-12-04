@@ -1,17 +1,17 @@
 import 'package:flutter/widgets.dart';
 
-import '../icons/pixora_icons.dart';
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
-import 'pixora_button.dart';
+import '../icons/lumestead_icons.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
+import 'lumestead_button.dart';
 
-enum PixoraStateKind { empty, error, offline, rateLimited, conflict }
+enum LumesteadStateKind { empty, error, offline, rateLimited, conflict }
 
 /// Unified editorial state view for empty libraries, network failures, offline
-/// mode, GitHub rate-limiting, and `.pixora/` merge conflicts.
-class PixoraStateView extends StatelessWidget {
-  const PixoraStateView({
+/// mode, GitHub rate-limiting, and `.lumestead/` merge conflicts.
+class LumesteadStateView extends StatelessWidget {
+  const LumesteadStateView({
     super.key,
     required this.kind,
     required this.title,
@@ -22,7 +22,7 @@ class PixoraStateView extends StatelessWidget {
     this.onSecondaryAction,
   });
 
-  final PixoraStateKind kind;
+  final LumesteadStateKind kind;
   final String title;
   final String message;
   final String? primaryActionLabel;
@@ -32,32 +32,32 @@ class PixoraStateView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     final (IconData icon, Color tint, Color bgTint) = switch (kind) {
-      PixoraStateKind.empty => (
-        PixoraIcons.library,
+      LumesteadStateKind.empty => (
+        LumesteadIcons.library,
         colors.accentPrimary,
         colors.accentPrimarySubtle,
       ),
-      PixoraStateKind.error => (
-        PixoraIcons.error,
+      LumesteadStateKind.error => (
+        LumesteadIcons.error,
         colors.danger,
         colors.dangerSubtle,
       ),
-      PixoraStateKind.offline => (
-        PixoraIcons.offline,
+      LumesteadStateKind.offline => (
+        LumesteadIcons.offline,
         colors.warning,
         colors.surfaceRaised,
       ),
-      PixoraStateKind.rateLimited => (
-        PixoraIcons.warning,
+      LumesteadStateKind.rateLimited => (
+        LumesteadIcons.warning,
         colors.warning,
         colors.surfaceRaised,
       ),
-      PixoraStateKind.conflict => (
-        PixoraIcons.branch,
+      LumesteadStateKind.conflict => (
+        LumesteadIcons.branch,
         colors.accentSecondary,
         colors.accentSecondarySubtle,
       ),
@@ -67,7 +67,7 @@ class PixoraStateView extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: Padding(
-          padding: const EdgeInsets.all(PixoraSpacing.lg),
+          padding: const EdgeInsets.all(LumesteadSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -76,18 +76,18 @@ class PixoraStateView extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   color: bgTint,
-                  borderRadius: PixoraRadius.lgAll,
+                  borderRadius: LumesteadRadius.lgAll,
                   border: Border.all(color: colors.hairline),
                 ),
-                child: Icon(icon, size: PixoraSizes.iconXl, color: tint),
+                child: Icon(icon, size: LumesteadSizes.iconXl, color: tint),
               ),
-              const SizedBox(height: PixoraSpacing.md),
+              const SizedBox(height: LumesteadSpacing.md),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: theme.typography.headlineLarge,
               ),
-              const SizedBox(height: PixoraSpacing.xs),
+              const SizedBox(height: LumesteadSpacing.xs),
               Text(
                 message,
                 textAlign: TextAlign.center,
@@ -97,22 +97,22 @@ class PixoraStateView extends StatelessWidget {
               ),
               if (primaryActionLabel != null ||
                   secondaryActionLabel != null) ...[
-                const SizedBox(height: PixoraSpacing.lg),
+                const SizedBox(height: LumesteadSpacing.lg),
                 Wrap(
-                  spacing: PixoraSpacing.sm,
-                  runSpacing: PixoraSpacing.xs,
+                  spacing: LumesteadSpacing.sm,
+                  runSpacing: LumesteadSpacing.xs,
                   alignment: WrapAlignment.center,
                   children: [
                     if (primaryActionLabel != null && onPrimaryAction != null)
-                      PixoraButton(
+                      LumesteadButton(
                         label: primaryActionLabel!,
                         onPressed: onPrimaryAction,
                       ),
                     if (secondaryActionLabel != null &&
                         onSecondaryAction != null)
-                      PixoraButton(
+                      LumesteadButton(
                         label: secondaryActionLabel!,
-                        variant: PixoraButtonVariant.secondary,
+                        variant: LumesteadButtonVariant.secondary,
                         onPressed: onSecondaryAction,
                       ),
                   ],
@@ -126,60 +126,63 @@ class PixoraStateView extends StatelessWidget {
   }
 }
 
-enum PixoraToastTone { info, success, warning, danger }
+enum LumesteadToastTone { info, success, warning, danger }
 
 @immutable
-class PixoraToastData {
-  const PixoraToastData({
+class LumesteadToastData {
+  const LumesteadToastData({
     required this.id,
     required this.message,
-    this.tone = PixoraToastTone.info,
+    this.tone = LumesteadToastTone.info,
     this.actionLabel,
     this.onAction,
   });
 
   final String id;
   final String message;
-  final PixoraToastTone tone;
+  final LumesteadToastTone tone;
   final String? actionLabel;
   final VoidCallback? onAction;
 }
 
 /// Non-intrusive toast notification banner.
-class PixoraToastBanner extends StatelessWidget {
-  const PixoraToastBanner({
+class LumesteadToastBanner extends StatelessWidget {
+  const LumesteadToastBanner({
     super.key,
     required this.toast,
     required this.onDismiss,
   });
 
-  final PixoraToastData toast;
+  final LumesteadToastData toast;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     final accent = switch (toast.tone) {
-      PixoraToastTone.info => colors.accentSecondary,
-      PixoraToastTone.success => colors.accentPrimary,
-      PixoraToastTone.warning => colors.warning,
-      PixoraToastTone.danger => colors.danger,
+      LumesteadToastTone.info => colors.accentSecondary,
+      LumesteadToastTone.success => colors.accentPrimary,
+      LumesteadToastTone.warning => colors.warning,
+      LumesteadToastTone.danger => colors.danger,
     };
 
     return AnimatedSize(
-      duration: PixoraMotion.effectiveDuration(context, PixoraMotion.fast),
+      duration: LumesteadMotion.effectiveDuration(
+        context,
+        LumesteadMotion.fast,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: Container(
           padding: const EdgeInsets.symmetric(
-            horizontal: PixoraSpacing.md,
-            vertical: PixoraSpacing.sm,
+            horizontal: LumesteadSpacing.md,
+            vertical: LumesteadSpacing.sm,
           ),
           decoration: BoxDecoration(
             color: colors.surfaceRaised,
-            borderRadius: PixoraRadius.mdAll,
+            borderRadius: LumesteadRadius.mdAll,
             border: Border.all(color: accent.withValues(alpha: 0.55)),
           ),
           child: Row(
@@ -190,21 +193,21 @@ class PixoraToastBanner extends StatelessWidget {
                 height: 8,
                 decoration: BoxDecoration(
                   color: accent,
-                  borderRadius: PixoraRadius.pillAll,
+                  borderRadius: LumesteadRadius.pillAll,
                 ),
               ),
-              const SizedBox(width: PixoraSpacing.sm),
+              const SizedBox(width: LumesteadSpacing.sm),
               Expanded(
                 child: Text(toast.message, style: theme.typography.bodyMedium),
               ),
               if (toast.actionLabel != null && toast.onAction != null) ...[
-                const SizedBox(width: PixoraSpacing.xs),
+                const SizedBox(width: LumesteadSpacing.xs),
                 GestureDetector(
                   onTap: toast.onAction,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: PixoraSpacing.xs,
-                      vertical: PixoraSpacing.xxs,
+                      horizontal: LumesteadSpacing.xs,
+                      vertical: LumesteadSpacing.xxs,
                     ),
                     child: Text(
                       toast.actionLabel!,
@@ -215,17 +218,17 @@ class PixoraToastBanner extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(width: PixoraSpacing.xxs),
+              const SizedBox(width: LumesteadSpacing.xxs),
               Semantics(
                 button: true,
                 label: 'Dismiss notification',
                 child: GestureDetector(
                   onTap: onDismiss,
                   child: Padding(
-                    padding: const EdgeInsets.all(PixoraSpacing.xxs),
+                    padding: const EdgeInsets.all(LumesteadSpacing.xxs),
                     child: Icon(
-                      PixoraIcons.close,
-                      size: PixoraSizes.iconSm,
+                      LumesteadIcons.close,
+                      size: LumesteadSizes.iconSm,
                       color: colors.textSecondary,
                     ),
                   ),

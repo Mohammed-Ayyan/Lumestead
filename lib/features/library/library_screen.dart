@@ -6,16 +6,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/components/pixora_cards.dart';
-import '../../design_system/components/pixora_dialog.dart';
-import '../../design_system/components/pixora_icon_button.dart';
-import '../../design_system/components/pixora_input.dart';
-import '../../design_system/components/pixora_skeleton.dart';
-import '../../design_system/components/pixora_state_view.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_cards.dart';
+import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_icon_button.dart';
+import '../../design_system/components/lumestead_input.dart';
+import '../../design_system/components/lumestead_skeleton.dart';
+import '../../design_system/components/lumestead_state_view.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -108,14 +108,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           'frames=${samples.length} p50=${pct(0.50).toStringAsFixed(2)}ms '
           'p95=${pct(0.95).toStringAsFixed(2)}ms p99=${pct(0.99).toStringAsFixed(2)}ms '
           'max=${samples.last.toStringAsFixed(2)}ms';
-      debugPrint('[PIXORA_BENCH_20K] $summary');
+      debugPrint('[LUMESTEAD_BENCH_20K] $summary');
       setState(() => _benchSummary = summary);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final simState = ref.watch(simulatedLibraryStateProvider);
     final libraryAsync = ref.watch(libraryControllerProvider);
     final layoutMode = ref.watch(galleryLayoutModeProvider);
@@ -130,8 +130,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return libraryAsync.when(
       loading: () => _buildLoadingSkeleton(context),
-      error: (err, _) => PixoraStateView(
-        kind: PixoraStateKind.error,
+      error: (err, _) => LumesteadStateView(
+        kind: LumesteadStateKind.error,
         title: 'Unable to load repository',
         message:
             'Check your connection or repository permissions and try again.',
@@ -141,8 +141,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
       data: (snapshot) {
         if (snapshot == null) {
-          return const PixoraStateView(
-            kind: PixoraStateKind.empty,
+          return const LumesteadStateView(
+            kind: LumesteadStateKind.empty,
             title: 'No repository connected',
             message:
                 'Select or connect a GitHub repository to browse your library.',
@@ -188,10 +188,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                          theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg,
-                          PixoraSpacing.lg,
-                          theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg,
-                          PixoraSpacing.md,
+                          theme.isCompact
+                              ? LumesteadSpacing.md
+                              : LumesteadSpacing.lg,
+                          LumesteadSpacing.lg,
+                          theme.isCompact
+                              ? LumesteadSpacing.md
+                              : LumesteadSpacing.lg,
+                          LumesteadSpacing.md,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,17 +220,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   .read(gallerySortOrderProvider.notifier)
                                   .setSort(val),
                             ),
-                            const SizedBox(height: PixoraSpacing.md),
+                            const SizedBox(height: LumesteadSpacing.md),
                             Wrap(
-                              spacing: PixoraSpacing.sm,
-                              runSpacing: PixoraSpacing.sm,
+                              spacing: LumesteadSpacing.sm,
+                              runSpacing: LumesteadSpacing.sm,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 SizedBox(
                                   width: theme.isCompact
                                       ? double.infinity
                                       : 340,
-                                  child: PixoraSearchField(
+                                  child: LumesteadSearchField(
                                     controller: _searchController,
                                     focusNode: _searchFocusNode,
                                     onChanged: (v) => ref
@@ -253,8 +257,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     if (items.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,
-                        child: PixoraStateView(
-                          kind: PixoraStateKind.empty,
+                        child: LumesteadStateView(
+                          kind: LumesteadStateKind.empty,
                           title: widget.favoritesOnlyView
                               ? 'No favourites yet'
                               : 'No matching memories',
@@ -284,16 +288,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
                 if (_benchSummary != null)
                   Positioned(
-                    top: PixoraSpacing.sm,
-                    right: PixoraSpacing.md,
+                    top: LumesteadSpacing.sm,
+                    right: LumesteadSpacing.md,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: PixoraSpacing.sm,
-                        vertical: PixoraSpacing.xs,
+                        horizontal: LumesteadSpacing.sm,
+                        vertical: LumesteadSpacing.xs,
                       ),
                       decoration: BoxDecoration(
                         color: theme.colors.surfaceRaised,
-                        borderRadius: PixoraRadius.smAll,
+                        borderRadius: LumesteadRadius.smAll,
                         border: Border.all(color: theme.colors.accentPrimary),
                       ),
                       child: Text(
@@ -304,11 +308,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 if (selectedIds.isNotEmpty)
                   Positioned(
-                    left: PixoraSpacing.md,
-                    right: PixoraSpacing.md,
-                    bottom: PixoraSpacing.md,
+                    left: LumesteadSpacing.md,
+                    right: LumesteadSpacing.md,
+                    bottom: LumesteadSpacing.md,
                     child: Center(
-                      child: PixoraSelectionBar(
+                      child: LumesteadSelectionBar(
                         selectedCount: selectedIds.length,
                         canWrite: canWrite,
                         onClear: () =>
@@ -321,7 +325,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               .read(toastQueueProvider.notifier)
                               .show(
                                 'Updated favourites',
-                                tone: PixoraToastTone.success,
+                                tone: LumesteadToastTone.success,
                               );
                           ref.read(selectedMediaIdsProvider.notifier).clear();
                         },
@@ -342,7 +346,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 if (widget.timelineMode && items.isNotEmpty && !theme.isCompact)
                   Positioned(
-                    right: PixoraSpacing.sm,
+                    right: LumesteadSpacing.sm,
                     top: 160,
                     child: _YearJumpRail(
                       years: items
@@ -371,8 +375,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required Set<String> selectedIds,
     required bool canWrite,
   }) {
-    final theme = PixoraTheme.of(context);
-    final horizontalPad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final theme = LumesteadTheme.of(context);
+    final horizontalPad = theme.isCompact
+        ? LumesteadSpacing.md
+        : LumesteadSpacing.lg;
 
     // Group items by Month Year
     final groups = <String, List<MediaItem>>{};
@@ -389,14 +395,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
-              PixoraSpacing.md,
+              LumesteadSpacing.md,
               horizontalPad,
-              PixoraSpacing.xs,
+              LumesteadSpacing.xs,
             ),
             child: Row(
               children: [
                 Text(entry.key, style: theme.typography.titleMedium),
-                const SizedBox(width: PixoraSpacing.xs),
+                const SizedBox(width: LumesteadSpacing.xs),
                 Text('${entry.value.length}', style: theme.typography.caption),
               ],
             ),
@@ -417,15 +423,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  crossAxisSpacing: PixoraSpacing.xs,
-                  mainAxisSpacing: PixoraSpacing.xs,
+                  crossAxisSpacing: LumesteadSpacing.xs,
+                  mainAxisSpacing: LumesteadSpacing.xs,
                   childAspectRatio: layoutMode == GalleryLayoutMode.uniform
                       ? 1.0
                       : 1.18,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = entry.value[index];
-                  return PixoraMediaTile(
+                  return LumesteadMediaTile(
                     item: item,
                     isSelected: selectedIds.contains(item.id),
                     selectionMode: selectedIds.isNotEmpty,
@@ -457,42 +463,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     MediaItem item,
     bool canWrite,
   ) {
-    showPixoraContextMenu(
+    showLumesteadContextMenu(
       context: context,
       globalPosition: pos,
       title: item.fileName,
       actions: [
-        PixoraContextMenuAction(
+        LumesteadContextMenuAction(
           label: 'Open in Viewer',
-          icon: PixoraIcons.fullscreen,
+          icon: LumesteadIcons.fullscreen,
           onTap: () => context.push('/viewer/${item.id}'),
         ),
         if (canWrite)
-          PixoraContextMenuAction(
+          LumesteadContextMenuAction(
             label: item.isFavorite ? 'Remove Favourite' : 'Favourite',
             icon: item.isFavorite
-                ? PixoraIcons.favoritesFilled
-                : PixoraIcons.favorites,
+                ? LumesteadIcons.favoritesFilled
+                : LumesteadIcons.favorites,
             onTap: () => ref
                 .read(libraryControllerProvider.notifier)
                 .toggleFavorite(item),
           ),
         if (canWrite)
-          PixoraContextMenuAction(
+          LumesteadContextMenuAction(
             label: 'Add to Album',
-            icon: PixoraIcons.albums,
+            icon: LumesteadIcons.albums,
             onTap: () => _openAddToAlbumSheet(context, [item]),
           ),
-        PixoraContextMenuAction(
+        LumesteadContextMenuAction(
           label: 'Select Item',
-          icon: PixoraIcons.selectAll,
+          icon: LumesteadIcons.selectAll,
           onTap: () =>
               ref.read(selectedMediaIdsProvider.notifier).toggle(item.id),
         ),
         if (canWrite)
-          PixoraContextMenuAction(
+          LumesteadContextMenuAction(
             label: 'Delete',
-            icon: PixoraIcons.delete,
+            icon: LumesteadIcons.delete,
             isDestructive: true,
             onTap: () => _confirmDelete(context, [item]),
           ),
@@ -507,7 +513,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         .where((a) => a.kind.name == 'curated')
         .toList();
 
-    showPixoraSheet<void>(
+    showLumesteadSheet<void>(
       context: context,
       title: 'Add ${targets.length} item(s) to album',
       child: Column(
@@ -515,11 +521,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           for (final album in curated)
             Padding(
-              padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
-              child: PixoraButton(
+              padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
+              child: LumesteadButton(
                 label: album.name,
-                leadingIcon: PixoraIcons.albums,
-                variant: PixoraButtonVariant.secondary,
+                leadingIcon: LumesteadIcons.albums,
+                variant: LumesteadButtonVariant.secondary,
                 expand: true,
                 onPressed: () async {
                   Navigator.of(context).pop();
@@ -531,7 +537,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       .read(toastQueueProvider.notifier)
                       .show(
                         'Added to "${album.name}"',
-                        tone: PixoraToastTone.success,
+                        tone: LumesteadToastTone.success,
                       );
                 },
               ),
@@ -542,11 +548,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _confirmDelete(BuildContext context, List<MediaItem> targets) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final requiresMassConfirm =
         targets.length > AppConfig.massDeleteConfirmThreshold;
 
-    showPixoraDialog<void>(
+    showLumesteadDialog<void>(
       context: context,
       title: 'Delete ${targets.length} file(s)?',
       body: Column(
@@ -554,10 +560,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'This removes the selected file(s) from the current branch in a new commit. Note: Git history preserves older commits and blobs; PIXORA never rewrites history.',
+            'This removes the selected file(s) from the current branch in a new commit. Note: Git history preserves older commits and blobs; Lumestead never rewrites history.',
             style: theme.typography.bodyMedium,
           ),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           for (final t in targets.take(5))
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
@@ -569,7 +575,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               style: theme.typography.caption,
             ),
           if (requiresMassConfirm) ...[
-            const SizedBox(height: PixoraSpacing.sm),
+            const SizedBox(height: LumesteadSpacing.sm),
             Text(
               'Mass-delete safeguard active (> ${AppConfig.massDeleteConfirmThreshold} items).',
               style: theme.typography.caption.copyWith(
@@ -580,14 +586,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       ),
       actions: [
-        PixoraButton(
+        LumesteadButton(
           label: 'Cancel',
-          variant: PixoraButtonVariant.secondary,
+          variant: LumesteadButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        PixoraButton(
+        LumesteadButton(
           label: 'Delete from branch',
-          variant: PixoraButtonVariant.danger,
+          variant: LumesteadButtonVariant.danger,
           onPressed: () async {
             Navigator.of(context).pop();
             final ids = targets.map((e) => e.id).toSet();
@@ -597,7 +603,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 .read(toastQueueProvider.notifier)
                 .show(
                   'Deleted ${targets.length} item(s) from branch',
-                  tone: PixoraToastTone.warning,
+                  tone: LumesteadToastTone.warning,
                 );
           },
         ),
@@ -606,28 +612,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _buildLoadingSkeleton(BuildContext context) {
-    final theme = PixoraTheme.of(context);
-    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final theme = LumesteadTheme.of(context);
+    final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
     final cols = theme.isCompact ? 2 : (theme.isMedium ? 3 : 5);
     return Padding(
       padding: EdgeInsets.all(pad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const PixoraSkeleton(width: 220, height: 28),
-          const SizedBox(height: PixoraSpacing.xs),
-          const PixoraSkeleton(width: 300, height: 16),
-          const SizedBox(height: PixoraSpacing.lg),
+          const LumesteadSkeleton(width: 220, height: 28),
+          const SizedBox(height: LumesteadSpacing.xs),
+          const LumesteadSkeleton(width: 300, height: 16),
+          const SizedBox(height: LumesteadSpacing.lg),
           Expanded(
             child: GridView.builder(
               itemCount: 15,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
-                crossAxisSpacing: PixoraSpacing.xs,
-                mainAxisSpacing: PixoraSpacing.xs,
+                crossAxisSpacing: LumesteadSpacing.xs,
+                mainAxisSpacing: LumesteadSpacing.xs,
                 childAspectRatio: 1.15,
               ),
-              itemBuilder: (_, _) => const PixoraSkeleton(),
+              itemBuilder: (_, _) => const LumesteadSkeleton(),
             ),
           ),
         ],
@@ -648,37 +654,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         .setStateValue(SimulatedLibraryState.normal);
 
     return switch (simState) {
-      SimulatedLibraryState.empty => PixoraStateView(
-        kind: PixoraStateKind.empty,
+      SimulatedLibraryState.empty => LumesteadStateView(
+        kind: LumesteadStateKind.empty,
         title: 'This repository has no photos yet',
         message: 'Drag and drop photos or select a folder containing JPEG, PNG, WebP, HEIC, or MP4 files.',
         primaryActionLabel: 'Return to demo library',
         onPrimaryAction: reset,
       ),
-      SimulatedLibraryState.error => PixoraStateView(
-        kind: PixoraStateKind.error,
+      SimulatedLibraryState.error => LumesteadStateView(
+        kind: LumesteadStateKind.error,
         title: 'Tree sync failed',
         message: 'GitHub returned an unexpected response while reading the repository tree.',
         primaryActionLabel: 'Retry sync',
         onPrimaryAction: reset,
       ),
-      SimulatedLibraryState.offline => PixoraStateView(
-        kind: PixoraStateKind.offline,
+      SimulatedLibraryState.offline => LumesteadStateView(
+        kind: LumesteadStateKind.offline,
         title: 'You are offline',
         message: 'Showing cached local index metadata only. Full-resolution originals require connectivity.',
         primaryActionLabel: 'Reconnect',
         onPrimaryAction: reset,
       ),
-      SimulatedLibraryState.rateLimited => PixoraStateView(
-        kind: PixoraStateKind.rateLimited,
+      SimulatedLibraryState.rateLimited => LumesteadStateView(
+        kind: LumesteadStateKind.rateLimited,
         title: 'GitHub rate limit reached',
-        message: 'PIXORA paused background requests to honour Retry-After headers. Cached browsing remains available.',
+        message: 'Lumestead paused background requests to honour Retry-After headers. Cached browsing remains available.',
         primaryActionLabel: 'Resume library',
         onPrimaryAction: reset,
       ),
-      SimulatedLibraryState.conflict => PixoraStateView(
-        kind: PixoraStateKind.conflict,
-        title: 'Concurrent `.pixora/` update detected',
+      SimulatedLibraryState.conflict => LumesteadStateView(
+        kind: LumesteadStateKind.conflict,
+        title: 'Concurrent `.lumestead/` update detected',
         message: 'Another client updated this branch while syncing album membership. Review or merge cleanly.',
         primaryActionLabel: 'Merge & continue',
         onPrimaryAction: reset,
@@ -709,7 +715,7 @@ class _HeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -724,34 +730,34 @@ class _HeaderRow extends StatelessWidget {
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PixoraIconButton(
+        LumesteadIconButton(
           icon: layoutMode == GalleryLayoutMode.justified
-              ? PixoraIcons.gridUniform
-              : PixoraIcons.gridMasonry,
+              ? LumesteadIcons.gridUniform
+              : LumesteadIcons.gridMasonry,
           tooltip: layoutMode == GalleryLayoutMode.justified
               ? 'Switch to square grid'
               : 'Switch to editorial grid',
-          variant: PixoraIconButtonVariant.tonal,
+          variant: LumesteadIconButtonVariant.tonal,
           onPressed: onToggleLayout,
         ),
-        const SizedBox(width: PixoraSpacing.xs),
-        PixoraDropdown<GallerySortOrder>(
+        const SizedBox(width: LumesteadSpacing.xs),
+        LumesteadDropdown<GallerySortOrder>(
           label: 'Sort library',
           value: sortOrder,
           options: const [
-            PixoraDropdownOption(
+            LumesteadDropdownOption(
               value: GallerySortOrder.newestFirst,
               label: 'Newest first',
             ),
-            PixoraDropdownOption(
+            LumesteadDropdownOption(
               value: GallerySortOrder.oldestFirst,
               label: 'Oldest first',
             ),
-            PixoraDropdownOption(
+            LumesteadDropdownOption(
               value: GallerySortOrder.nameAsc,
               label: 'Filename A–Z',
             ),
-            PixoraDropdownOption(
+            LumesteadDropdownOption(
               value: GallerySortOrder.largestFirst,
               label: 'Largest files',
             ),
@@ -766,7 +772,7 @@ class _HeaderRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           titleBlock,
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           controls,
         ],
       );
@@ -776,7 +782,7 @@ class _HeaderRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(child: titleBlock),
-        const SizedBox(width: PixoraSpacing.md),
+        const SizedBox(width: LumesteadSpacing.md),
         controls,
       ],
     );
@@ -791,7 +797,7 @@ class _FilterStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     const labels = {
       MediaFilterType.all: 'All',
@@ -801,26 +807,26 @@ class _FilterStrip extends StatelessWidget {
     };
 
     return Wrap(
-      spacing: PixoraSpacing.xs,
-      runSpacing: PixoraSpacing.xs,
+      spacing: LumesteadSpacing.xs,
+      runSpacing: LumesteadSpacing.xs,
       children: [
         for (final entry in labels.entries)
           GestureDetector(
             onTap: () => onSelect(entry.key),
             child: Container(
               constraints: const BoxConstraints(
-                minWidth: PixoraSizes.minTouchTarget,
-                minHeight: PixoraSizes.minTouchTarget,
+                minWidth: LumesteadSizes.minTouchTarget,
+                minHeight: LumesteadSizes.minTouchTarget,
               ),
               padding: const EdgeInsets.symmetric(
-                horizontal: PixoraSpacing.sm,
-                vertical: PixoraSpacing.xs,
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xs,
               ),
               decoration: BoxDecoration(
                 color: active == entry.key
                     ? colors.accentPrimarySubtle
                     : colors.surface,
-                borderRadius: PixoraRadius.pillAll,
+                borderRadius: LumesteadRadius.pillAll,
                 border: Border.all(
                   color: active == entry.key
                       ? colors.accentPrimary
@@ -853,16 +859,16 @@ class _YearJumpRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: PixoraSpacing.xs,
-        vertical: PixoraSpacing.xs,
+        horizontal: LumesteadSpacing.xs,
+        vertical: LumesteadSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: colors.surface.withValues(alpha: 0.92),
-        borderRadius: PixoraRadius.pillAll,
+        borderRadius: LumesteadRadius.pillAll,
         border: Border.all(color: colors.hairline),
       ),
       child: Column(

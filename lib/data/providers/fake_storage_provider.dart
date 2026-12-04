@@ -25,21 +25,21 @@ class FakeStorageProvider implements StorageProvider {
   final List<RepositoryDescriptor> _repos = const [
     RepositoryDescriptor(
       id: 'repo-demo-private',
-      owner: 'studio-pixora',
+      owner: 'studio-lumestead',
       name: 'memories-archive',
       defaultBranch: 'main',
       visibility: RepositoryVisibility.privateRepo,
       approxSizeBytes: 428 * 1024 * 1024,
-      hasPixoraMetadata: true,
+      hasLumesteadMetadata: true,
     ),
     RepositoryDescriptor(
       id: 'repo-demo-public',
-      owner: 'studio-pixora',
+      owner: 'studio-lumestead',
       name: 'field-notes-public',
       defaultBranch: 'main',
       visibility: RepositoryVisibility.publicRepo,
       approxSizeBytes: 94 * 1024 * 1024,
-      hasPixoraMetadata: false,
+      hasLumesteadMetadata: false,
     ),
   ];
 
@@ -292,7 +292,7 @@ class FakeStorageProvider implements StorageProvider {
       items: items,
       albums: albums,
       syncedAt: DateTime.now().toUtc(),
-      hasPixoraFolder: repo.hasPixoraMetadata,
+      hasLumesteadFolder: repo.hasLumesteadMetadata,
     );
   }
 

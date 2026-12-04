@@ -2,7 +2,7 @@
 
 Last audited: **2026-12-04**
 
-> Note: The PIXORA project licence itself is pending human decision (Rule A8; recommendation: `Apache-2.0` for the Flutter client and `AGPL-3.0` for `services/web_auth`).
+> Note: The Lumestead project licence itself is pending human decision (Rule A8; recommendation: `Apache-2.0` for the Flutter client and `AGPL-3.0` for `services/web_auth`).
 
 ## Bundled Fonts
 

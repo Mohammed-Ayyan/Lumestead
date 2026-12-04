@@ -5,7 +5,7 @@
 
 ## Context
 
-PIXORA must detect, generate thumbnails for, and play videos across **Windows 10/11**, **Android**, **iOS**, and **Hosted Web**, supporting inline preview, fullscreen playback, playback speed, seeking, and metadata display, while surfacing clear messages for unsupported codecs rather than crashing or failing silently.
+Lumestead must detect, generate thumbnails for, and play videos across **Windows 10/11**, **Android**, **iOS**, and **Hosted Web**, supporting inline preview, fullscreen playback, playback speed, seeking, and metadata display, while surfacing clear messages for unsupported codecs rather than crashing or failing silently.
 
 Evaluated options:
 1. **`video_player` (official Flutter plugin):** Uses ExoPlayer (Android), AVPlayer (iOS), HTML5 `<video>` (Web), and lacks first-party Windows desktop support without third-party platform implementations.
@@ -13,7 +13,7 @@ Evaluated options:
 
 ## Decision
 
-Adopt **`media_kit`** wrapped behind PIXORA's abstract **`VideoPlayerEngine`** interface in `lib/platform/video_engine/`:
+Adopt **`media_kit`** wrapped behind Lumestead's abstract **`VideoPlayerEngine`** interface in `lib/platform/video_engine/`:
 - **Native (Windows, Android, iOS):** `MediaKitVideoEngine` backed by `libmpv`, supporting authenticated HTTP headers (`Authorization: Bearer ...` passed natively without leaking tokens to URLs) and HTTP Range seeking.
 - **Web (Hosted Preview):** `WebVideoEngine` backed by browser `<video>` / `media_kit` web adapter streaming through the stateless `services/web_auth` Range-supporting proxy (never embedding tokens in URLs; cookies authenticate the same-origin proxy).
 - **Codec Verification & Graceful Fallback:** Before/during playback, `VideoCapabilityProbe` checks container/codec compatibility per platform (e.g., MKV or HEVC on Chromium Web). Unsupported formats display an explicit, calm card explaining why the browser/device cannot play the codec and offering **Download Original** (where permitted).

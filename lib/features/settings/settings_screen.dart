@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 import '../repositories/repositories_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -23,14 +23,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final brightness = ref.watch(brightnessProvider);
     final layoutMode = ref.watch(galleryLayoutModeProvider);
     final activeRepo = ref.watch(activeRepositoryProvider);
     final capabilities = ref.watch(storageProvider).capabilities;
     final simState = ref.watch(simulatedLibraryStateProvider);
-    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(pad),
@@ -46,7 +46,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 '${AppConfig.appName} · ${AppConfig.tagline}',
                 style: theme.typography.caption,
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _SettingsSection(
                 title: 'Storage & Privacy',
                 children: [
@@ -55,9 +55,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: activeRepo == null
                         ? 'None selected'
                         : '${activeRepo.fullName} (${activeRepo.isPublic ? 'Public' : 'Private'})',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: 'Switch',
-                      variant: PixoraButtonVariant.secondary,
+                      variant: LumesteadButtonVariant.secondary,
                       onPressed: () => showRepositoryPickerSheet(context, ref),
                     ),
                   ),
@@ -70,24 +70,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsTile(
                     title: 'Strip GPS Location EXIF on Upload',
                     subtitle: 'Recommended on by default to prevent accidental location disclosure.',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: _stripLocationExif ? 'Enabled' : 'Disabled',
                       variant: _stripLocationExif
-                          ? PixoraButtonVariant.primary
-                          : PixoraButtonVariant.secondary,
+                          ? LumesteadButtonVariant.primary
+                          : LumesteadButtonVariant.secondary,
                       onPressed: () => setState(
                         () => _stripLocationExif = !_stripLocationExif,
                       ),
                     ),
                   ),
                   _SettingsTile(
-                    title: 'Commit `.pixora/thumbs/` (Opt-In)',
+                    title: 'Commit `.lumestead/thumbs/` (Opt-In)',
                     subtitle: _commitRepoThumbs
                         ? 'Generates 512px WebP thumbnails in repo for fast multi-device browsing.'
                         : 'Local-only LRU thumbnail cache (default, keeps repository lean).',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: _commitRepoThumbs ? 'Repo + Local' : 'Local Only',
-                      variant: PixoraButtonVariant.secondary,
+                      variant: LumesteadButtonVariant.secondary,
                       onPressed: () => setState(
                         () => _commitRepoThumbs = !_commitRepoThumbs,
                       ),
@@ -95,7 +95,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _SettingsSection(
                 title: 'Appearance & Gallery',
                 children: [
@@ -104,14 +104,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: brightness == Brightness.dark
                         ? 'Studio Dark (#17191B)'
                         : 'Gallery Light (#F4F3EF)',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: brightness == Brightness.dark
                           ? 'Switch to Light'
                           : 'Switch to Dark',
                       leadingIcon: brightness == Brightness.dark
-                          ? PixoraIcons.lightMode
-                          : PixoraIcons.darkMode,
-                      variant: PixoraButtonVariant.secondary,
+                          ? LumesteadIcons.lightMode
+                          : LumesteadIcons.darkMode,
+                      variant: LumesteadButtonVariant.secondary,
                       onPressed: () =>
                           ref.read(brightnessProvider.notifier).toggle(),
                     ),
@@ -121,11 +121,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: layoutMode == GalleryLayoutMode.justified
                         ? 'Editorial justified cards'
                         : 'Uniform square grid',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: layoutMode == GalleryLayoutMode.justified
                           ? 'Editorial'
                           : 'Uniform',
-                      variant: PixoraButtonVariant.secondary,
+                      variant: LumesteadButtonVariant.secondary,
                       onPressed: () {
                         ref
                             .read(galleryLayoutModeProvider.notifier)
@@ -139,21 +139,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               _SettingsSection(
                 title: 'Design System & State QA',
                 children: [
                   _SettingsTile(
                     title: 'Component Catalogue',
                     subtitle: 'Inspect every token, WCAG contrast badge, and 7-state component.',
-                    trailing: PixoraButton(
+                    trailing: LumesteadButton(
                       label: 'Open catalogue',
-                      leadingIcon: PixoraIcons.palette,
+                      leadingIcon: LumesteadIcons.palette,
                       onPressed: () => context.go('/catalogue'),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(top: PixoraSpacing.xs),
+                    padding: const EdgeInsets.only(top: LumesteadSpacing.xs),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -161,17 +161,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           'Simulate Library State (Phase 1 QA)',
                           style: theme.typography.labelMedium,
                         ),
-                        const SizedBox(height: PixoraSpacing.xs),
+                        const SizedBox(height: LumesteadSpacing.xs),
                         Wrap(
-                          spacing: PixoraSpacing.xs,
-                          runSpacing: PixoraSpacing.xs,
+                          spacing: LumesteadSpacing.xs,
+                          runSpacing: LumesteadSpacing.xs,
                           children: [
                             for (final s in SimulatedLibraryState.values)
-                              PixoraButton(
+                              LumesteadButton(
                                 label: s.name,
                                 variant: simState == s
-                                    ? PixoraButtonVariant.primary
-                                    : PixoraButtonVariant.secondary,
+                                    ? LumesteadButtonVariant.primary
+                                    : LumesteadButtonVariant.secondary,
                                 onPressed: () {
                                   ref
                                       .read(
@@ -188,22 +188,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: PixoraSpacing.lg),
+              const SizedBox(height: LumesteadSpacing.lg),
               Container(
-                padding: const EdgeInsets.all(PixoraSpacing.md),
+                padding: const EdgeInsets.all(LumesteadSpacing.md),
                 decoration: BoxDecoration(
                   color: colors.surface,
-                  borderRadius: PixoraRadius.mdAll,
+                  borderRadius: LumesteadRadius.mdAll,
                   border: Border.all(color: colors.hairline),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      PixoraIcons.shield,
-                      size: PixoraSizes.iconMd,
+                      LumesteadIcons.shield,
+                      size: LumesteadSizes.iconMd,
                       color: colors.accentPrimary,
                     ),
-                    const SizedBox(width: PixoraSpacing.sm),
+                    const SizedBox(width: LumesteadSpacing.sm),
                     Expanded(
                       child: Text(
                         'Telemetry is off by default. Media and tokens never leave your device except to your configured GitHub repository.',
@@ -213,7 +213,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: PixoraSpacing.xxl),
+              const SizedBox(height: LumesteadSpacing.xxl),
             ],
           ),
         ),
@@ -229,25 +229,27 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
-      padding: const EdgeInsets.all(PixoraSpacing.md),
+      padding: const EdgeInsets.all(LumesteadSpacing.md),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: PixoraRadius.mdAll,
+        borderRadius: LumesteadRadius.mdAll,
         border: Border.all(color: colors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.typography.titleMedium),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0)
               Container(
-                height: PixoraSizes.borderHairline,
-                margin: const EdgeInsets.symmetric(vertical: PixoraSpacing.sm),
+                height: LumesteadSizes.borderHairline,
+                margin: const EdgeInsets.symmetric(
+                  vertical: LumesteadSpacing.sm,
+                ),
                 color: colors.hairline,
               ),
             children[i],
@@ -271,7 +273,7 @@ class _SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     return Row(
       children: [
         Expanded(
@@ -285,7 +287,7 @@ class _SettingsTile extends StatelessWidget {
           ),
         ),
         if (trailing != null) ...[
-          const SizedBox(width: PixoraSpacing.md),
+          const SizedBox(width: LumesteadSpacing.md),
           trailing!,
         ],
       ],

@@ -1,4 +1,4 @@
-# PIXORA — Platform Matrix (`PLATFORM_MATRIX.md`)
+# Lumestead — Platform Matrix (`PLATFORM_MATRIX.md`)
 
 Last verified: **2026-12-04** | Target SDK: **Flutter 3.50.1 / Dart 3.14.0**
 

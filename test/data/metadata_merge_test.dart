@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/data/metadata/pixora_metadata_codec.dart';
+import 'package:lumestead/data/metadata/lumestead_metadata_codec.dart';
 
 void main() {
-  group('PixoraMetadataMerger (two-client conflict resolution)', () {
+  group('LumesteadMetadataMerger (two-client conflict resolution)', () {
     test(
       'merges concurrent album edits preserving newer adds and tombstones',
       () {
@@ -62,7 +62,7 @@ void main() {
           },
         );
 
-        final merged = PixoraMetadataMerger.mergeAlbum(clientA, clientB);
+        final merged = LumesteadMetadataMerger.mergeAlbum(clientA, clientB);
         expect(merged.name, 'Kyoto Autumn Selects');
         expect(merged.items['sha-a']?.state, MembershipState.active);
         expect(merged.items['sha-b']?.state, MembershipState.tombstone);

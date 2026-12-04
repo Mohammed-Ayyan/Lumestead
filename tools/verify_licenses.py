@@ -28,7 +28,7 @@ def fetch_api_licenses(file_titles: list[str]) -> dict[str, str]:
         )
         api_url = f"https://commons.wikimedia.org/w/api.php?{params}"
         res = subprocess.run(
-            ["curl.exe", "-fsSL", "--retry", "2", "-A", "PixoraAudit/1.0", api_url],
+            ["curl.exe", "-fsSL", "--retry", "2", "-A", "LumesteadAudit/1.0", api_url],
             capture_output=True,
             text=True,
             check=True,
@@ -58,7 +58,7 @@ def fetch_api_licenses(file_titles: list[str]) -> dict[str, str]:
 
 def main() -> int:
     lines = LIC_PATH.read_text(encoding="utf-8").splitlines()
-    rows = [l for l in lines if l.startswith("| `pixora_")]
+    rows = [l for l in lines if l.startswith("| `lumestead_")]
     entries = []
     for row in rows:
         cols = [c.strip() for c in row.strip("|").split("|")]
@@ -71,7 +71,7 @@ def main() -> int:
     failures = []
     for fname, claimed_lic, url, file_title in entries:
         r = subprocess.run(
-            ["curl.exe", "-sIL", "--retry", "2", "-o", "NUL", "-w", "%{http_code}", "-A", "PixoraAudit/1.0", url],
+            ["curl.exe", "-sIL", "--retry", "2", "-o", "NUL", "-w", "%{http_code}", "-A", "LumesteadAudit/1.0", url],
             capture_output=True,
             text=True,
         )

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/domain/models/album.dart';
-import 'package:pixora/domain/models/media_item.dart';
+import 'package:lumestead/domain/models/album.dart';
+import 'package:lumestead/domain/models/media_item.dart';
 
 void main() {
   test('filters and groups 20,000 synthetic library items well within launch budget', () {

@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
 
-/// Authoritative colour token definitions for PIXORA.
+/// Authoritative colour token definitions for Lumestead.
 ///
 /// Raw `Color(...)` literals are strictly confined to `lib/design_system/tokens/`.
 @immutable
-class PixoraColorTokens {
-  const PixoraColorTokens({
+class LumesteadColorTokens {
+  const LumesteadColorTokens({
     required this.brightness,
     required this.background,
     required this.surface,
@@ -54,7 +54,7 @@ class PixoraColorTokens {
   final Color focusRing;
 
   /// Studio Dark Mode — verified WCAG AA (`>= 4.5:1` for all text/surface pairs).
-  static const PixoraColorTokens dark = PixoraColorTokens(
+  static const LumesteadColorTokens dark = LumesteadColorTokens(
     brightness: Brightness.dark,
     background: Color(0xFF17191B),
     surface: Color(0xFF202326),
@@ -81,7 +81,7 @@ class PixoraColorTokens {
 
   /// Gallery Light Mode — `textSecondary`, `accentPrimary`, and `accentSecondary`
   /// darkened slightly from starting values so every surface passes WCAG AA 4.5:1.
-  static const PixoraColorTokens light = PixoraColorTokens(
+  static const LumesteadColorTokens light = LumesteadColorTokens(
     brightness: Brightness.light,
     background: Color(0xFFF4F3EF),
     surface: Color(0xFFFFFFFF),

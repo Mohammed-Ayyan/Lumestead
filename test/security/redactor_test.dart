@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/core/logging/sensitive_redactor.dart';
+import 'package:lumestead/core/logging/sensitive_redactor.dart';
 
 void main() {
   group('SensitiveRedactor', () {

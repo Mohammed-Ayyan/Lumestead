@@ -1,4 +1,4 @@
-# PIXORA — Standing Engineering & Product Rules (AGENTS.md)
+# Lumestead — Standing Engineering & Product Rules (AGENTS.md)
 
 > **Your memories. Your storage. Your rules.**
 
@@ -8,11 +8,11 @@ These standing rules govern all design, architecture, implementation, security, 
 
 ## A1. Role and Mission
 
-Build **PIXORA** — *"Your memories. Your storage. Your rules."* — a premium, open-source, self-hostable photo and video manager that turns the user's own GitHub repositories into beautifully organised, searchable libraries. PIXORA never hosts or pays for original media.
+Build **Lumestead** — *"Your memories. Your storage. Your rules."* — a premium, open-source, self-hostable photo and video manager that turns the user's own GitHub repositories into beautifully organised, searchable libraries. Lumestead never hosts or pays for original media.
 
 - **Targets:** Windows 10/11, Android, iOS, and a hosted web app from one shared Flutter codebase with adaptive presentation and one visual identity.
 - **Hosted web app:** Limited, read-only preview.
-- **Installed apps:** Full management (within GitHub's limits); never depend on a PIXORA backend to reach the user's repository.
+- **Installed apps:** Full management (within GitHub's limits); never depend on a Lumestead backend to reach the user's repository.
 - **Standard:** Serious production product, not a tutorial or prototype. Visual quality is an engineering requirement, weighted equally with correctness.
 
 ---
@@ -34,13 +34,13 @@ Build **PIXORA** — *"Your memories. Your storage. Your rules."* — a premium,
 | --- | --- |
 | **UI framework** | Flutter stable + Dart, one shared app. Target Flutter 3.50 / Dart 3.14; confirm with `flutter --version`; don't downgrade without an ADR. |
 | **Forbidden** | React Native, Electron, Tauri as the shell, Compose Multiplatform, WebView wrappers, a separate React UI. |
-| **Design libraries** | Never import `package:flutter/material.dart` or `package:flutter/cupertino.dart`: both are formally deprecated in Flutter 3.50. Build the PIXORA design system on `package:flutter/widgets.dart`. Use standalone `package:material_ui` and `package:cupertino_ui` (1.x) only as implementation primitives where they save real work; localisation delegates come from those packages. Prefer third-party packages that have migrated. If old imports appear, migrate with `dart fix --apply --code=migrate_design_widgets`. |
+| **Design libraries** | Never import `package:flutter/material.dart` or `package:flutter/cupertino.dart`: both are formally deprecated in Flutter 3.50. Build the Lumestead design system on `package:flutter/widgets.dart`. Use standalone `package:material_ui` and `package:cupertino_ui` (1.x) only as implementation primitives where they save real work; localisation delegates come from those packages. Prefer third-party packages that have migrated. If old imports appear, migrate with `dart fix --apply --code=migrate_design_widgets`. |
 | **Architecture** | Feature-first modules, MVVM, repository pattern, service abstractions, dependency injection, unidirectional data flow, immutable models, `go_router`. |
 | **State management** | Locked in `ADR-001` (Phase 0). Shortlist: Riverpod vs official Flutter architecture-guide pattern (`ChangeNotifier`/`ListenableBuilder` + commands). Evaluated on testability, async list performance, and DI ergonomics. No re-evaluation afterwards. |
 | **Storage** | Abstract `StorageProvider` contract; GitHub is the first implementation. UI and view-models never call GitHub endpoints. A future Drive or Dropbox provider must not require gallery or media-engine changes. |
 | **Local data** | SQLite via Drift (with verified web/WASM setup) for the metadata index and cache references. Never store media blobs in the database. Repository files stay the source of truth. |
 | **Platform code** | Platform interfaces plus conditional implementations at the adapter boundary (`platform/windows`, `android`, `ios`, `web`). No `Platform.isX` checks inside feature UI. |
-| **Branding** | The name PIXORA is provisional. Keep app name, bundle/package IDs, and URLs in one config (`lib/core/config/app_config.dart`). Preliminary name/domain conflict search recorded (not legal advice). |
+| **Branding** | The name Lumestead is provisional. Keep app name, bundle/package IDs, and URLs in one config (`lib/core/config/app_config.dart`). Preliminary name/domain conflict search recorded (not legal advice). |
 
 ---
 

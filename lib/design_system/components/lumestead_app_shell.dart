@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/config/app_config.dart';
-import '../icons/pixora_icons.dart';
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
-import 'pixora_icon_button.dart';
+import '../icons/lumestead_icons.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
+import 'lumestead_icon_button.dart';
 
 @immutable
-class PixoraNavDestination {
-  const PixoraNavDestination({
+class LumesteadNavDestination {
+  const LumesteadNavDestination({
     required this.id,
     required this.label,
     required this.icon,
@@ -28,8 +28,8 @@ class PixoraNavDestination {
 /// - Expanded (`>= 1024 px`): Persistent editorial sidebar + subtle top bar
 /// - Medium (`600..1023 px`): Comfortable navigation rail + top bar
 /// - Compact (`< 600 px`): Compact safe-area top bar + bottom navigation bar
-class PixoraAppShell extends StatelessWidget {
-  const PixoraAppShell({
+class LumesteadAppShell extends StatelessWidget {
+  const LumesteadAppShell({
     super.key,
     required this.destinations,
     required this.currentPath,
@@ -43,7 +43,7 @@ class PixoraAppShell extends StatelessWidget {
     this.toolbarTrailing,
   });
 
-  final List<PixoraNavDestination> destinations;
+  final List<LumesteadNavDestination> destinations;
   final String currentPath;
   final ValueChanged<String> onNavigate;
   final String repoLabel;
@@ -56,7 +56,7 @@ class PixoraAppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     if (theme.isCompact) {
@@ -101,7 +101,10 @@ class PixoraAppShell extends StatelessWidget {
               currentPath: currentPath,
               onNavigate: onNavigate,
             ),
-          Container(width: PixoraSizes.borderHairline, color: colors.hairline),
+          Container(
+            width: LumesteadSizes.borderHairline,
+            color: colors.hairline,
+          ),
           Expanded(
             child: Column(
               children: [
@@ -114,7 +117,7 @@ class PixoraAppShell extends StatelessWidget {
                   trailing: toolbarTrailing,
                 ),
                 Container(
-                  height: PixoraSizes.borderHairline,
+                  height: LumesteadSizes.borderHairline,
                   color: colors.hairline,
                 ),
                 Expanded(child: child),
@@ -137,7 +140,7 @@ class _DesktopSidebar extends StatelessWidget {
     required this.onOpenRepoPicker,
   });
 
-  final List<PixoraNavDestination> destinations;
+  final List<LumesteadNavDestination> destinations;
   final String currentPath;
   final ValueChanged<String> onNavigate;
   final String repoLabel;
@@ -146,23 +149,23 @@ class _DesktopSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     return Container(
-      width: PixoraSizes.desktopSidebarWidth,
+      width: LumesteadSizes.desktopSidebarWidth,
       color: colors.surface,
       padding: const EdgeInsets.symmetric(
-        horizontal: PixoraSpacing.sm,
-        vertical: PixoraSpacing.md,
+        horizontal: LumesteadSpacing.sm,
+        vertical: LumesteadSpacing.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: PixoraSpacing.xs,
-              vertical: PixoraSpacing.xs,
+              horizontal: LumesteadSpacing.xs,
+              vertical: LumesteadSpacing.xs,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,7 +179,7 @@ class _DesktopSidebar extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: PixoraSpacing.md),
+          const SizedBox(height: LumesteadSpacing.md),
           Expanded(
             child: ListView(
               children: [
@@ -192,20 +195,20 @@ class _DesktopSidebar extends StatelessWidget {
           GestureDetector(
             onTap: onOpenRepoPicker,
             child: Container(
-              padding: const EdgeInsets.all(PixoraSpacing.sm),
+              padding: const EdgeInsets.all(LumesteadSpacing.sm),
               decoration: BoxDecoration(
                 color: colors.surfaceRaised,
-                borderRadius: PixoraRadius.mdAll,
+                borderRadius: LumesteadRadius.mdAll,
                 border: Border.all(color: colors.hairline),
               ),
               child: Row(
                 children: [
                   Icon(
-                    PixoraIcons.lock,
-                    size: PixoraSizes.iconSm,
+                    LumesteadIcons.lock,
+                    size: LumesteadSizes.iconSm,
                     color: colors.accentPrimary,
                   ),
-                  const SizedBox(width: PixoraSpacing.xs),
+                  const SizedBox(width: LumesteadSpacing.xs),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,8 +231,8 @@ class _DesktopSidebar extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    PixoraIcons.chevronDown,
-                    size: PixoraSizes.iconSm,
+                    LumesteadIcons.chevronDown,
+                    size: LumesteadSizes.iconSm,
                     color: colors.textSecondary,
                   ),
                 ],
@@ -249,7 +252,7 @@ class _SidebarItem extends StatefulWidget {
     required this.onTap,
   });
 
-  final PixoraNavDestination dest;
+  final LumesteadNavDestination dest;
   final bool selected;
   final VoidCallback onTap;
 
@@ -263,7 +266,7 @@ class _SidebarItemState extends State<_SidebarItem> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final bg = widget.selected
         ? colors.accentPrimarySubtle
@@ -271,7 +274,7 @@ class _SidebarItemState extends State<_SidebarItem> {
     final fg = widget.selected ? colors.accentPrimary : colors.textPrimary;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: PixoraSpacing.xxs),
+      padding: const EdgeInsets.only(bottom: LumesteadSpacing.xxs),
       child: Semantics(
         button: true,
         selected: widget.selected,
@@ -291,37 +294,37 @@ class _SidebarItemState extends State<_SidebarItem> {
           child: GestureDetector(
             onTap: widget.onTap,
             child: AnimatedContainer(
-              duration: PixoraMotion.effectiveDuration(
+              duration: LumesteadMotion.effectiveDuration(
                 context,
-                PixoraMotion.fast,
+                LumesteadMotion.fast,
               ),
               constraints: const BoxConstraints(
-                minHeight: PixoraSizes.minTouchTarget,
+                minHeight: LumesteadSizes.minTouchTarget,
               ),
               padding: const EdgeInsets.symmetric(
-                horizontal: PixoraSpacing.sm,
-                vertical: PixoraSpacing.xs,
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xs,
               ),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: PixoraRadius.smAll,
+                borderRadius: LumesteadRadius.smAll,
                 border: Border.all(
                   color: _focused
                       ? colors.focusRing
                       : colors.background.withValues(alpha: 0),
-                  width: _focused ? PixoraSizes.focusRingWidth : 1,
+                  width: _focused ? LumesteadSizes.focusRingWidth : 1,
                 ),
               ),
               child: Row(
                 children: [
                   Icon(
                     widget.selected ? widget.dest.activeIcon : widget.dest.icon,
-                    size: PixoraSizes.iconMd,
+                    size: LumesteadSizes.iconMd,
                     color: widget.selected
                         ? colors.accentPrimary
                         : colors.textSecondary,
                   ),
-                  const SizedBox(width: PixoraSpacing.sm),
+                  const SizedBox(width: LumesteadSpacing.sm),
                   Expanded(
                     child: Text(
                       widget.dest.label,
@@ -347,29 +350,29 @@ class _TabletRail extends StatelessWidget {
     required this.onNavigate,
   });
 
-  final List<PixoraNavDestination> destinations;
+  final List<LumesteadNavDestination> destinations;
   final String currentPath;
   final ValueChanged<String> onNavigate;
 
   @override
   Widget build(BuildContext context) {
-    final colors = PixoraTheme.of(context).colors;
+    final colors = LumesteadTheme.of(context).colors;
     return Container(
-      width: PixoraSizes.tabletRailWidth,
+      width: LumesteadSizes.tabletRailWidth,
       color: colors.surface,
-      padding: const EdgeInsets.symmetric(vertical: PixoraSpacing.sm),
+      padding: const EdgeInsets.symmetric(vertical: LumesteadSpacing.sm),
       child: SingleChildScrollView(
         child: Column(
           children: [
             for (final dest in destinations)
               Padding(
-                padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
-                child: PixoraIconButton(
+                padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
+                child: LumesteadIconButton(
                   icon: _isRouteMatch(currentPath, dest.routePath)
                       ? dest.activeIcon
                       : dest.icon,
                   tooltip: dest.label,
-                  variant: PixoraIconButtonVariant.tonal,
+                  variant: LumesteadIconButtonVariant.tonal,
                   isActive: _isRouteMatch(currentPath, dest.routePath),
                   onPressed: () => onNavigate(dest.routePath),
                 ),
@@ -400,27 +403,27 @@ class _DesktopTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
-      height: PixoraSizes.topToolbarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: PixoraSpacing.lg),
+      height: LumesteadSizes.topToolbarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: LumesteadSpacing.lg),
       color: colors.background,
       child: Row(
         children: [
           if (theme.isMedium) ...[
             Text(AppConfig.appName, style: theme.typography.titleMedium),
-            const SizedBox(width: PixoraSpacing.md),
+            const SizedBox(width: LumesteadSpacing.md),
           ],
           if (isReadOnlyPreview)
             Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: PixoraSpacing.sm,
-                vertical: PixoraSpacing.xxs,
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xxs,
               ),
               decoration: BoxDecoration(
                 color: colors.accentSecondarySubtle,
-                borderRadius: PixoraRadius.pillAll,
+                borderRadius: LumesteadRadius.pillAll,
               ),
               child: Text(
                 'Read-only preview',
@@ -432,16 +435,16 @@ class _DesktopTopBar extends StatelessWidget {
           const Spacer(),
           if (trailing != null) ...[
             trailing!,
-            const SizedBox(width: PixoraSpacing.xs),
+            const SizedBox(width: LumesteadSpacing.xs),
           ],
           if (theme.isMedium)
-            PixoraIconButton(
-              icon: PixoraIcons.repo,
+            LumesteadIconButton(
+              icon: LumesteadIcons.repo,
               tooltip: 'Switch repository ($repoLabel)',
               onPressed: onOpenRepoPicker,
             ),
-          PixoraIconButton(
-            icon: isDark ? PixoraIcons.lightMode : PixoraIcons.darkMode,
+          LumesteadIconButton(
+            icon: isDark ? LumesteadIcons.lightMode : LumesteadIcons.darkMode,
             tooltip: isDark ? 'Switch to light theme' : 'Switch to dark theme',
             onPressed: onToggleBrightness,
           ),
@@ -468,14 +471,14 @@ class _CompactTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     return Container(
       color: colors.surface,
       padding: const EdgeInsets.symmetric(
-        horizontal: PixoraSpacing.md,
-        vertical: PixoraSpacing.xs,
+        horizontal: LumesteadSpacing.md,
+        vertical: LumesteadSpacing.xs,
       ),
       child: SafeArea(
         bottom: false,
@@ -502,13 +505,13 @@ class _CompactTopBar extends StatelessWidget {
                 ),
               ),
             ),
-            PixoraIconButton(
-              icon: PixoraIcons.repo,
+            LumesteadIconButton(
+              icon: LumesteadIcons.repo,
               tooltip: 'Repositories',
               onPressed: onOpenRepoPicker,
             ),
-            PixoraIconButton(
-              icon: isDark ? PixoraIcons.lightMode : PixoraIcons.darkMode,
+            LumesteadIconButton(
+              icon: isDark ? LumesteadIcons.lightMode : LumesteadIcons.darkMode,
               tooltip: isDark ? 'Light theme' : 'Dark theme',
               onPressed: onToggleBrightness,
             ),
@@ -526,13 +529,13 @@ class _MobileBottomBar extends StatelessWidget {
     required this.onNavigate,
   });
 
-  final List<PixoraNavDestination> destinations;
+  final List<LumesteadNavDestination> destinations;
   final String currentPath;
   final ValueChanged<String> onNavigate;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
       decoration: BoxDecoration(
@@ -542,7 +545,7 @@ class _MobileBottomBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: PixoraSizes.bottomNavHeight,
+          height: LumesteadSizes.bottomNavHeight,
           child: Row(
             children: [
               for (final dest in destinations)
@@ -568,13 +571,13 @@ class _BottomNavItem extends StatelessWidget {
     required this.onTap,
   });
 
-  final PixoraNavDestination dest;
+  final LumesteadNavDestination dest;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final fg = selected ? colors.accentPrimary : colors.textSecondary;
 
@@ -586,13 +589,13 @@ class _BottomNavItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: PixoraSizes.bottomNavHeight,
+          height: LumesteadSizes.bottomNavHeight,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 selected ? dest.activeIcon : dest.icon,
-                size: PixoraSizes.iconMd,
+                size: LumesteadSizes.iconMd,
                 color: fg,
               ),
               const SizedBox(height: 3),

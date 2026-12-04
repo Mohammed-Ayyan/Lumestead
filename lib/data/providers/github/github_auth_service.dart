@@ -42,7 +42,7 @@ class SingleFlightTokenCoordinator {
     required this._onRefresh,
   });
 
-  static const _storageKey = 'pixora.github.session.v1';
+  static const _storageKey = 'lumestead.github.session.v1';
   final SecureStorageAdapter _storage;
   final Future<AuthSessionTokens> Function(String refreshToken) _onRefresh;
   Future<AuthSessionTokens?>? _inflightRefresh;

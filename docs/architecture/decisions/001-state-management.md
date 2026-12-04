@@ -5,7 +5,7 @@
 
 ## Context
 
-PIXORA requires a predictable, testable state-management solution across a feature-first MVVM architecture (`go_router` navigation, Drift reactive SQLite streams, 20,000-item virtualised galleries, background upload queues, and multi-target DI where `StorageProvider` is swapped between `FakeStorageProvider`, `GitHubStorageProvider`, and `PreviewProxyStorageProvider`).
+Lumestead requires a predictable, testable state-management solution across a feature-first MVVM architecture (`go_router` navigation, Drift reactive SQLite streams, 20,000-item virtualised galleries, background upload queues, and multi-target DI where `StorageProvider` is swapped between `FakeStorageProvider`, `GitHubStorageProvider`, and `PreviewProxyStorageProvider`).
 
 Candidate options shortlisted by the standing rules:
 1. **Riverpod 3 (`flutter_riverpod: ^3.4.2`)** using explicit `NotifierProvider` / `AsyncNotifierProvider` / `StreamProvider` / `Provider`.

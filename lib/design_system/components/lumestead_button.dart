@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
 
-enum PixoraButtonVariant { primary, secondary, ghost, danger }
+enum LumesteadButtonVariant { primary, secondary, ghost, danger }
 
-enum PixoraControlVisualState {
+enum LumesteadControlVisualState {
   normal,
   hover,
   focus,
@@ -18,12 +18,12 @@ enum PixoraControlVisualState {
 
 /// Editorial button supporting all seven interactive states, keyboard focus
 /// ring, minimum 44 dp hit target, and reduced-motion compliance.
-class PixoraButton extends StatefulWidget {
-  const PixoraButton({
+class LumesteadButton extends StatefulWidget {
+  const LumesteadButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.variant = PixoraButtonVariant.primary,
+    this.variant = LumesteadButtonVariant.primary,
     this.leadingIcon,
     this.isLoading = false,
     this.hasError = false,
@@ -34,67 +34,71 @@ class PixoraButton extends StatefulWidget {
 
   final String label;
   final VoidCallback? onPressed;
-  final PixoraButtonVariant variant;
+  final LumesteadButtonVariant variant;
   final IconData? leadingIcon;
   final bool isLoading;
   final bool hasError;
   final bool expand;
-  final PixoraControlVisualState? forcedState;
+  final LumesteadControlVisualState? forcedState;
   final String? semanticLabel;
 
   @override
-  State<PixoraButton> createState() => _PixoraButtonState();
+  State<LumesteadButton> createState() => _LumesteadButtonState();
 }
 
-class _PixoraButtonState extends State<PixoraButton> {
+class _LumesteadButtonState extends State<LumesteadButton> {
   bool _hovered = false;
   bool _focused = false;
   bool _pressed = false;
 
   bool get _isDisabled =>
       widget.onPressed == null ||
-      widget.forcedState == PixoraControlVisualState.disabled;
+      widget.forcedState == LumesteadControlVisualState.disabled;
 
   bool get _isLoading =>
       widget.isLoading ||
-      widget.forcedState == PixoraControlVisualState.loading;
+      widget.forcedState == LumesteadControlVisualState.loading;
 
   bool get _isError =>
-      widget.hasError || widget.forcedState == PixoraControlVisualState.error;
+      widget.hasError ||
+      widget.forcedState == LumesteadControlVisualState.error;
 
   bool get _isFocused =>
-      _focused || widget.forcedState == PixoraControlVisualState.focus;
+      _focused || widget.forcedState == LumesteadControlVisualState.focus;
 
   bool get _isHovered =>
-      _hovered || widget.forcedState == PixoraControlVisualState.hover;
+      _hovered || widget.forcedState == LumesteadControlVisualState.hover;
 
   bool get _isPressed =>
-      _pressed || widget.forcedState == PixoraControlVisualState.pressed;
+      _pressed || widget.forcedState == LumesteadControlVisualState.pressed;
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
-    final duration = PixoraMotion.effectiveDuration(context, PixoraMotion.fast);
+    final duration = LumesteadMotion.effectiveDuration(
+      context,
+      LumesteadMotion.fast,
+    );
 
     Color bg;
     Color fg;
     Color borderColor;
 
     switch (widget.variant) {
-      case PixoraButtonVariant.primary:
+      case LumesteadButtonVariant.primary:
         bg = colors.accentPrimary;
         fg = colors.accentPrimaryInk;
         borderColor = colors.accentPrimary;
-      case PixoraButtonVariant.secondary:
+      case LumesteadButtonVariant.secondary:
         bg = colors.surfaceRaised;
         fg = colors.textPrimary;
         borderColor = colors.hairline;
-      case PixoraButtonVariant.ghost:
+      case LumesteadButtonVariant.ghost:
         bg = colors.background.withValues(alpha: 0);
         fg = colors.textPrimary;
         borderColor = colors.background.withValues(alpha: 0);
-      case PixoraButtonVariant.danger:
+      case LumesteadButtonVariant.danger:
         bg = colors.danger;
         fg = colors.dangerInk;
         borderColor = colors.danger;
@@ -102,21 +106,21 @@ class _PixoraButtonState extends State<PixoraButton> {
 
     if (_isError) {
       borderColor = colors.danger;
-      if (widget.variant == PixoraButtonVariant.secondary ||
-          widget.variant == PixoraButtonVariant.ghost) {
+      if (widget.variant == LumesteadButtonVariant.secondary ||
+          widget.variant == LumesteadButtonVariant.ghost) {
         bg = colors.dangerSubtle;
         fg = colors.danger;
       }
     } else if (_isPressed) {
-      bg = Color.alphaBlend(fg.withValues(alpha: PixoraOpacity.pressed), bg);
+      bg = Color.alphaBlend(fg.withValues(alpha: LumesteadOpacity.pressed), bg);
     } else if (_isHovered) {
       bg = Color.alphaBlend(
-        fg.withValues(alpha: PixoraOpacity.subtleHover),
+        fg.withValues(alpha: LumesteadOpacity.subtleHover),
         bg,
       );
     }
 
-    final opacity = _isDisabled ? PixoraOpacity.disabled : 1.0;
+    final opacity = _isDisabled ? LumesteadOpacity.disabled : 1.0;
 
     return Semantics(
       button: true,
@@ -153,24 +157,24 @@ class _PixoraButtonState extends State<PixoraButton> {
             opacity: opacity,
             child: AnimatedContainer(
               duration: duration,
-              curve: PixoraMotion.standard,
+              curve: LumesteadMotion.standard,
               constraints: const BoxConstraints(
-                minHeight: PixoraSizes.buttonHeight,
-                minWidth: PixoraSizes.minTouchTarget,
+                minHeight: LumesteadSizes.buttonHeight,
+                minWidth: LumesteadSizes.minTouchTarget,
               ),
               width: widget.expand ? double.infinity : null,
               padding: const EdgeInsets.symmetric(
-                horizontal: PixoraSpacing.md,
-                vertical: PixoraSpacing.xs,
+                horizontal: LumesteadSpacing.md,
+                vertical: LumesteadSpacing.xs,
               ),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: PixoraRadius.smAll,
+                borderRadius: LumesteadRadius.smAll,
                 border: Border.all(
                   color: _isFocused ? colors.focusRing : borderColor,
                   width: _isFocused
-                      ? PixoraSizes.focusRingWidth
-                      : PixoraSizes.borderHairline,
+                      ? LumesteadSizes.focusRingWidth
+                      : LumesteadSizes.borderHairline,
                 ),
               ),
               child: Row(
@@ -181,14 +185,14 @@ class _PixoraButtonState extends State<PixoraButton> {
                 children: [
                   if (_isLoading) ...[
                     _TinySpinner(color: fg),
-                    const SizedBox(width: PixoraSpacing.xs),
+                    const SizedBox(width: LumesteadSpacing.xs),
                   ] else if (widget.leadingIcon != null) ...[
                     Icon(
                       widget.leadingIcon,
-                      size: PixoraSizes.iconSm,
+                      size: LumesteadSizes.iconSm,
                       color: fg,
                     ),
-                    const SizedBox(width: PixoraSpacing.xs),
+                    const SizedBox(width: LumesteadSpacing.xs),
                   ],
                   Flexible(
                     child: Text(

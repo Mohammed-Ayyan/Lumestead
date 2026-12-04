@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/app/app.dart';
+import 'package:lumestead/app/app.dart';
 
 void main() {
   Future<void> pumpAtViewport(
@@ -22,7 +22,7 @@ void main() {
           size: size,
           textScaler: TextScaler.linear(textScale),
         ),
-        child: const ProviderScope(child: PixoraApp()),
+        child: const ProviderScope(child: LumesteadApp()),
       ),
     );
     await tester.runAsync(

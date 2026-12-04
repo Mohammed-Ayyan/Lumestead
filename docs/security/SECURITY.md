@@ -1,4 +1,4 @@
-# PIXORA Threat Model & Security Architecture (`SECURITY.md`)
+# Lumestead Threat Model & Security Architecture (`SECURITY.md`)
 
 Last updated: **2026-12-04**
 
@@ -8,7 +8,7 @@ Last updated: **2026-12-04**
 
 1. **User GitHub OAuth / GitHub App tokens** (`access_token` `ghu_...`, `refresh_token` `ghr_...`, `client_secret` on `services/web_auth`).
 2. **User media & EXIF metadata** (including sensitive GPS coordinates, timestamps, and camera serial numbers).
-3. **Repository integrity** (commit history, branch refs, `.pixora/` album/favourite metadata).
+3. **Repository integrity** (commit history, branch refs, `.lumestead/` album/favourite metadata).
 4. **Local device & browser environment** (Drift SQLite index, OS disk cache, browser DOM/origin).
 
 ## 2. Threat Actors
@@ -24,7 +24,7 @@ Last updated: **2026-12-04**
 | --- | --- | --- | --- |
 | **T1** | **Token leakage in logs, URLs, crash reports, or errors** | All HTTP/app logs pass through `SensitiveRedactor` stripping `ghu_`, `ghr_`, `ghp_`, `github_pat_`, `Bearer` tokens, and `access_token=` query params. Never pass tokens in query strings. | `test/security/redactor_test.dart` (verifies token patterns never appear in formatted logs or failure strings) |
 | **T2** | **Insecure local token storage** | Native tokens stored strictly in OS secure facilities via `flutter_secure_storage` v11 (Windows Credential Manager, Android Keystore `minSdk 24`, iOS Keychain). Hosted web uses HTTP-only `Secure` `SameSite=Lax` cookies; JS has zero token access. | Integration adapter tests + `services/web_auth` cookie header tests |
-| **T3** | **Accidental public exposure of private photos & EXIF GPS** | PIXORA never alters repository visibility. Selecting a `public` repository displays a blocking security gate warning that files and EXIF location are world-readable, requiring explicit user confirmation. Uploads default to **Strip EXIF GPS**. | Widget test for public-repo blocking gate + EXIF stripper unit test |
+| **T3** | **Accidental public exposure of private photos & EXIF GPS** | Lumestead never alters repository visibility. Selecting a `public` repository displays a blocking security gate warning that files and EXIF location are world-readable, requiring explicit user confirmation. Uploads default to **Strip EXIF GPS**. | Widget test for public-repo blocking gate + EXIF stripper unit test |
 | **T4** | **SSRF via Hosted Preview stateless media proxy** | `services/web_auth` media proxy validates every upstream target against a strict host allow-list (`api.github.com`, `raw.githubusercontent.com`, `objects.githubusercontent.com`), rejects private/loopback IP ranges and user-supplied full URLs (accepts only `(owner, repo, sha)` path tokens), disables arbitrary redirects to non-allow-listed hosts. | `services/web_auth` SSRF unit tests |
 | **T5** | **CSRF & Open Redirect in Web Auth** | Server-side OAuth enforces cryptographic `state` bound to signed cookie, PKCE (`S256`), strict `ALLOWED_WEB_ORIGIN` redirect allow-list, and origin check on state-changing `POST /auth/logout`. | `services/web_auth` auth flow tests |
 | **T6** | **XSS & Malicious SVG/HTML Rendering** | Hosted web serves strict Content-Security-Policy (`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'`). SVG/HTML files in repositories are never rendered as active DOM/WebView documents. | CSP header test + media-type allow-list unit test |
@@ -38,4 +38,4 @@ Last updated: **2026-12-04**
 Per GitHub's Terms of Service and Acceptable Use Policies (reviewed 2026-12-04):
 - GitHub repositories are intended for collaborative software/project hosting, not as general-purpose high-bandwidth CDNs or unbounded media backups.
 - Regular Git enforces a **100 MiB per-file hard limit**, **2 GB per push**, and recommends keeping repositories **under 1–5 GB** (`< 10 GB` `.git`).
-- **Git history retention:** Deleting a file from a branch creates a new commit; the previous blob remains reachable in Git history. PIXORA states this plainly before deletion and **never** rewrites history (`git filter-repo` / force-push) automatically.
+- **Git history retention:** Deleting a file from a branch creates a new commit; the previous blob remains reachable in Git history. Lumestead states this plainly before deletion and **never** rewrites history (`git filter-repo` / force-push) automatically.

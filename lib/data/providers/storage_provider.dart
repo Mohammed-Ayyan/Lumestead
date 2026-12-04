@@ -33,7 +33,7 @@ class RepositoryDescriptor {
     required this.defaultBranch,
     required this.visibility,
     required this.approxSizeBytes,
-    this.hasPixoraMetadata = false,
+    this.hasLumesteadMetadata = false,
   });
 
   final String id;
@@ -42,7 +42,7 @@ class RepositoryDescriptor {
   final String defaultBranch;
   final RepositoryVisibility visibility;
   final int approxSizeBytes;
-  final bool hasPixoraMetadata;
+  final bool hasLumesteadMetadata;
 
   String get fullName => '$owner/$name';
   bool get isPublic => visibility == RepositoryVisibility.publicRepo;
@@ -69,7 +69,7 @@ class LibrarySnapshot {
     required this.items,
     required this.albums,
     required this.syncedAt,
-    this.hasPixoraFolder = true,
+    this.hasLumesteadFolder = true,
   });
 
   final RepositoryDescriptor repository;
@@ -77,7 +77,7 @@ class LibrarySnapshot {
   final List<MediaItem> items;
   final List<Album> albums;
   final DateTime syncedAt;
-  final bool hasPixoraFolder;
+  final bool hasLumesteadFolder;
 }
 
 enum ThumbnailSize {

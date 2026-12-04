@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/core/utils/git_blob_hash.dart';
+import 'package:lumestead/core/utils/git_blob_hash.dart';
 
 void main() {
   test('computeGitBlobSha1 matches canonical Git hash-object output', () {

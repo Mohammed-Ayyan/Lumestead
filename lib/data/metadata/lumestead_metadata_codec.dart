@@ -128,9 +128,9 @@ class AlbumDocument {
   }
 }
 
-/// Deterministic LWW-Element-Set merge engine for `.pixora/` documents (ADR-004).
-class PixoraMetadataMerger {
-  const PixoraMetadataMerger._();
+/// Deterministic LWW-Element-Set merge engine for `.lumestead/` documents (ADR-004).
+class LumesteadMetadataMerger {
+  const LumesteadMetadataMerger._();
 
   static const int currentSupportedVersion = 1;
 

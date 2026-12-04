@@ -3,15 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/components/pixora_cards.dart';
-import '../../design_system/components/pixora_dialog.dart';
-import '../../design_system/components/pixora_icon_button.dart';
-import '../../design_system/components/pixora_input.dart';
-import '../../design_system/components/pixora_state_view.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_cards.dart';
+import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_icon_button.dart';
+import '../../design_system/components/lumestead_input.dart';
+import '../../design_system/components/lumestead_state_view.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
 
@@ -20,17 +20,17 @@ class AlbumsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final libraryAsync = ref.watch(libraryControllerProvider);
     final canWrite = ref.watch(storageProvider).capabilities.canWrite;
-    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return libraryAsync.when(
       loading: () => const Center(child: Text('Loading albums…')),
-      error: (e, _) => PixoraStateView(
-        kind: PixoraStateKind.error,
+      error: (e, _) => LumesteadStateView(
+        kind: LumesteadStateKind.error,
         title: 'Albums unavailable',
-        message: 'Unable to load `.pixora/albums/` metadata.',
+        message: 'Unable to load `.lumestead/albums/` metadata.',
         primaryActionLabel: 'Retry',
         onPrimaryAction: () =>
             ref.read(libraryControllerProvider.notifier).refresh(),
@@ -56,13 +56,13 @@ class AlbumsScreen extends ConsumerWidget {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   pad,
-                  PixoraSpacing.lg,
+                  LumesteadSpacing.lg,
                   pad,
-                  PixoraSpacing.md,
+                  LumesteadSpacing.md,
                 ),
                 child: Wrap(
-                  spacing: PixoraSpacing.md,
-                  runSpacing: PixoraSpacing.sm,
+                  spacing: LumesteadSpacing.md,
+                  runSpacing: LumesteadSpacing.sm,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -77,9 +77,9 @@ class AlbumsScreen extends ConsumerWidget {
                       ],
                     ),
                     if (canWrite)
-                      PixoraButton(
+                      LumesteadButton(
                         label: 'New album',
-                        leadingIcon: PixoraIcons.add,
+                        leadingIcon: LumesteadIcons.add,
                         onPressed: () => _openCreateAlbumDialog(context, ref),
                       ),
                   ],
@@ -111,7 +111,7 @@ class AlbumsScreen extends ConsumerWidget {
               pad: pad,
             ),
             const SliverToBoxAdapter(
-              child: SizedBox(height: PixoraSpacing.xxl),
+              child: SizedBox(height: LumesteadSpacing.xxl),
             ),
           ],
         );
@@ -128,15 +128,15 @@ class AlbumsScreen extends ConsumerWidget {
     required double pad,
   }) {
     if (albums.isEmpty) return const [];
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     return [
       SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             pad,
-            PixoraSpacing.md,
+            LumesteadSpacing.md,
             pad,
-            PixoraSpacing.sm,
+            LumesteadSpacing.sm,
           ),
           child: Text(title, style: theme.typography.titleMedium),
         ),
@@ -151,8 +151,8 @@ class AlbumsScreen extends ConsumerWidget {
             return SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
-                crossAxisSpacing: PixoraSpacing.md,
-                mainAxisSpacing: PixoraSpacing.md,
+                crossAxisSpacing: LumesteadSpacing.md,
+                mainAxisSpacing: LumesteadSpacing.md,
                 childAspectRatio: 0.92,
               ),
               delegate: SliverChildBuilderDelegate((context, index) {
@@ -161,7 +161,7 @@ class AlbumsScreen extends ConsumerWidget {
                 final cover = album.coverMediaId != null
                     ? byId[album.coverMediaId]
                     : (members.isNotEmpty ? members.first : null);
-                return PixoraAlbumCard(
+                return LumesteadAlbumCard(
                   album: album,
                   itemCount: members.length,
                   coverItem: cover,
@@ -180,7 +180,7 @@ class AlbumsScreen extends ConsumerWidget {
     final descCtrl = TextEditingController();
     String? error;
 
-    showPixoraDialog<void>(
+    showLumesteadDialog<void>(
       context: context,
       title: 'Create album',
       body: StatefulBuilder(
@@ -188,29 +188,29 @@ class AlbumsScreen extends ConsumerWidget {
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PixoraTextField(
+              LumesteadTextField(
                 controller: nameCtrl,
                 label: 'Album name',
                 placeholder: 'e.g. Tokyo Nights',
                 errorText: error,
               ),
-              const SizedBox(height: PixoraSpacing.sm),
-              PixoraTextField(
+              const SizedBox(height: LumesteadSpacing.sm),
+              LumesteadTextField(
                 controller: descCtrl,
                 label: 'Description (optional)',
-                placeholder: 'Stored in .pixora/albums/<id>.json',
+                placeholder: 'Stored in .lumestead/albums/<id>.json',
               ),
             ],
           );
         },
       ),
       actions: [
-        PixoraButton(
+        LumesteadButton(
           label: 'Cancel',
-          variant: PixoraButtonVariant.secondary,
+          variant: LumesteadButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        PixoraButton(
+        LumesteadButton(
           label: 'Create album',
           onPressed: () async {
             final trimmed = nameCtrl.text.trim();
@@ -223,7 +223,7 @@ class AlbumsScreen extends ConsumerWidget {
                 .read(toastQueueProvider.notifier)
                 .show(
                   'Created album "$trimmed"',
-                  tone: PixoraToastTone.success,
+                  tone: LumesteadToastTone.success,
                 );
           },
         ),
@@ -239,14 +239,14 @@ class AlbumDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final snapshot = ref.watch(libraryControllerProvider).value;
     if (snapshot == null) return const SizedBox.shrink();
 
     final album = snapshot.albums.where((a) => a.id == albumId).firstOrNull;
     if (album == null) {
-      return PixoraStateView(
-        kind: PixoraStateKind.empty,
+      return LumesteadStateView(
+        kind: LumesteadStateKind.empty,
         title: 'Album not found',
         message: 'This album may have been removed in another client.',
         primaryActionLabel: 'Back to albums',
@@ -256,7 +256,7 @@ class AlbumDetailScreen extends ConsumerWidget {
 
     final members = resolveAlbumItems(album, snapshot.items);
     final canWrite = ref.watch(storageProvider).capabilities.canWrite;
-    final pad = theme.isCompact ? PixoraSpacing.md : PixoraSpacing.lg;
+    final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return CustomScrollView(
       slivers: [
@@ -264,21 +264,21 @@ class AlbumDetailScreen extends ConsumerWidget {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               pad,
-              PixoraSpacing.lg,
+              LumesteadSpacing.lg,
               pad,
-              PixoraSpacing.md,
+              LumesteadSpacing.md,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    PixoraIconButton(
-                      icon: PixoraIcons.back,
+                    LumesteadIconButton(
+                      icon: LumesteadIcons.back,
                       tooltip: 'Back to albums',
                       onPressed: () => context.pop(),
                     ),
-                    const SizedBox(width: PixoraSpacing.xs),
+                    const SizedBox(width: LumesteadSpacing.xs),
                     Expanded(
                       child: Text(
                         album.name,
@@ -288,7 +288,7 @@ class AlbumDetailScreen extends ConsumerWidget {
                   ],
                 ),
                 if (album.description.isNotEmpty) ...[
-                  const SizedBox(height: PixoraSpacing.xs),
+                  const SizedBox(height: LumesteadSpacing.xs),
                   Text(
                     album.description,
                     style: theme.typography.bodyMedium.copyWith(
@@ -296,7 +296,7 @@ class AlbumDetailScreen extends ConsumerWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: PixoraSpacing.xs),
+                const SizedBox(height: LumesteadSpacing.xs),
                 Text(
                   '${members.length} ${members.length == 1 ? 'item' : 'items'}',
                   style: theme.typography.caption,
@@ -308,8 +308,8 @@ class AlbumDetailScreen extends ConsumerWidget {
         if (members.isEmpty)
           const SliverFillRemaining(
             hasScrollBody: false,
-            child: PixoraStateView(
-              kind: PixoraStateKind.empty,
+            child: LumesteadStateView(
+              kind: LumesteadStateKind.empty,
               title: 'Empty album',
               message:
                   'Select photos in All Memories to add them to this album.',
@@ -326,13 +326,13 @@ class AlbumDetailScreen extends ConsumerWidget {
                 return SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
-                    crossAxisSpacing: PixoraSpacing.xs,
-                    mainAxisSpacing: PixoraSpacing.xs,
+                    crossAxisSpacing: LumesteadSpacing.xs,
+                    mainAxisSpacing: LumesteadSpacing.xs,
                     childAspectRatio: 1.15,
                   ),
                   delegate: SliverChildBuilderDelegate((context, index) {
                     final item = members[index];
-                    return PixoraMediaTile(
+                    return LumesteadMediaTile(
                       item: item,
                       onOpen: () => context.push('/viewer/${item.id}'),
                       onToggleFavorite: canWrite
@@ -346,7 +346,7 @@ class AlbumDetailScreen extends ConsumerWidget {
               },
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: PixoraSpacing.xxl)),
+        const SliverToBoxAdapter(child: SizedBox(height: LumesteadSpacing.xxl)),
       ],
     );
   }

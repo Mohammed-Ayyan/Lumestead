@@ -1,8 +1,8 @@
-# PIXORA
+# Lumestead
 
 > **Your memories. Your storage. Your rules.**
 
-PIXORA is an open-source, self-hostable, cross-platform photo and video manager built with Flutter (`3.50.1` / Dart `3.14.0`) that turns your own GitHub repositories into fast, editorial, searchable libraries—without PIXORA ever hosting or paying for your original media.
+Lumestead is an open-source, self-hostable, cross-platform photo and video manager built with Flutter (`3.50.1` / Dart `3.14.0`) that turns your own GitHub repositories into fast, editorial, searchable libraries—without Lumestead ever hosting or paying for your original media.
 
 ## Architecture & Documentation
 
@@ -10,7 +10,7 @@ PIXORA is an open-source, self-hostable, cross-platform photo and video manager 
 - [Architecture Overview](docs/architecture/ARCHITECTURE.md)
 - [Platform Support Matrix](docs/architecture/PLATFORM_MATRIX.md)
 - [Verified Dependencies & GitHub Limits](docs/architecture/DEPENDENCIES.md)
-- [Metadata Format (`.pixora/`)](docs/architecture/METADATA_FORMAT.md)
+- [Metadata Format (`.lumestead/`)](docs/architecture/METADATA_FORMAT.md)
 - [ADRs (`001`–`005`)](docs/architecture/decisions/)
 - [Design System & Component Library](docs/design/DESIGN_SYSTEM.md)
 - [Security Threat Model](docs/security/SECURITY.md)
@@ -43,11 +43,11 @@ PIXORA is an open-source, self-hostable, cross-platform photo and video manager 
 
 | Variable | Target | Purpose |
 | --- | --- | --- |
-| `PIXORA_APP_NAME` | App | Provisional display name (`PIXORA`) |
-| `PIXORA_BUNDLE_ID` | App | Provisional package/bundle ID (`app.pixora.client`) |
-| `PIXORA_GITHUB_CLIENT_ID` | Native | GitHub App Client ID for Device Flow (BYO supported) |
-| `PIXORA_GITHUB_AUTH_BROKER_URL` | Optional | Self-hosted `services/web_auth` URL |
-| `PIXORA_HOSTED_PREVIEW` | Web | Enforces read-only preview mode (`true` / `false`) |
+| `LUMESTEAD_APP_NAME` | App | Provisional display name (`Lumestead`) |
+| `LUMESTEAD_BUNDLE_ID` | App | Provisional package/bundle ID (`app.lumestead.client`) |
+| `LUMESTEAD_GITHUB_CLIENT_ID` | Native | GitHub App Client ID for Device Flow (BYO supported) |
+| `LUMESTEAD_GITHUB_AUTH_BROKER_URL` | Optional | Self-hosted `services/web_auth` URL |
+| `LUMESTEAD_HOSTED_PREVIEW` | Web | Enforces read-only preview mode (`true` / `false`) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | `services/web_auth` | Server-side OAuth PKCE exchange |
 | `SESSION_COOKIE_SECRET` | `services/web_auth` | 32-byte HMAC secret for HTTP-only cookies |
 | `ALLOWED_WEB_ORIGIN` | `services/web_auth` | Strict redirect & CORS origin allow-list |

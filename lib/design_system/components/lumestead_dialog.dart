@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 
-import '../icons/pixora_icons.dart';
-import '../theme/pixora_theme.dart';
-import '../tokens/pixora_motion.dart';
-import '../tokens/pixora_spacing.dart';
-import 'pixora_button.dart';
-import 'pixora_icon_button.dart';
+import '../icons/lumestead_icons.dart';
+import '../theme/lumestead_theme.dart';
+import '../tokens/lumestead_motion.dart';
+import '../tokens/lumestead_spacing.dart';
+import 'lumestead_button.dart';
+import 'lumestead_icon_button.dart';
 
 /// Shows an adaptive editorial dialog (centered modal on desktop/tablet,
 /// anchored confirmation sheet on compact phones).
-Future<T?> showPixoraDialog<T>({
+Future<T?> showLumesteadDialog<T>({
   required BuildContext context,
   required String title,
   required Widget body,
@@ -20,13 +20,13 @@ Future<T?> showPixoraDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: 'Dismiss dialog',
-    barrierColor: PixoraTheme.of(context).colors.scrim,
-    transitionDuration: PixoraMotion.effectiveDuration(
+    barrierColor: LumesteadTheme.of(context).colors.scrim,
+    transitionDuration: LumesteadMotion.effectiveDuration(
       context,
-      PixoraMotion.normal,
+      LumesteadMotion.normal,
     ),
     pageBuilder: (dialogContext, _, _) {
-      return PixoraDialog(
+      return LumesteadDialog(
         title: title,
         body: body,
         actions: actions,
@@ -36,7 +36,7 @@ Future<T?> showPixoraDialog<T>({
     transitionBuilder: (context, anim, _, child) {
       final curved = CurvedAnimation(
         parent: anim,
-        curve: PixoraMotion.decelerate,
+        curve: LumesteadMotion.decelerate,
       );
       return FadeTransition(
         opacity: curved,
@@ -50,23 +50,23 @@ Future<T?> showPixoraDialog<T>({
 }
 
 /// Shows a responsive modal sheet (bottom sheet on compact, centered sheet on desktop).
-Future<T?> showPixoraSheet<T>({
+Future<T?> showLumesteadSheet<T>({
   required BuildContext context,
   required String title,
   required Widget child,
 }) {
-  final theme = PixoraTheme.of(context);
+  final theme = LumesteadTheme.of(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close sheet',
     barrierColor: theme.colors.scrim,
-    transitionDuration: PixoraMotion.effectiveDuration(
+    transitionDuration: LumesteadMotion.effectiveDuration(
       context,
-      PixoraMotion.normal,
+      LumesteadMotion.normal,
     ),
     pageBuilder: (sheetContext, _, _) {
-      return PixoraSheet(
+      return LumesteadSheet(
         title: title,
         onClose: () => Navigator.of(sheetContext).pop(),
         child: child,
@@ -75,8 +75,8 @@ Future<T?> showPixoraSheet<T>({
   );
 }
 
-class PixoraDialog extends StatelessWidget {
-  const PixoraDialog({
+class LumesteadDialog extends StatelessWidget {
+  const LumesteadDialog({
     super.key,
     required this.title,
     required this.body,
@@ -91,19 +91,19 @@ class PixoraDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(PixoraSpacing.md),
+        padding: const EdgeInsets.all(LumesteadSpacing.md),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Container(
-            padding: const EdgeInsets.all(PixoraSpacing.lg),
+            padding: const EdgeInsets.all(LumesteadSpacing.lg),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: PixoraRadius.lgAll,
+              borderRadius: LumesteadRadius.lgAll,
               border: Border.all(color: colors.hairline),
             ),
             child: Column(
@@ -116,20 +116,20 @@ class PixoraDialog extends StatelessWidget {
                       child: Text(title, style: theme.typography.titleMedium),
                     ),
                     if (onClose != null)
-                      PixoraIconButton(
-                        icon: PixoraIcons.close,
+                      LumesteadIconButton(
+                        icon: LumesteadIcons.close,
                         tooltip: 'Close',
                         onPressed: onClose,
                       ),
                   ],
                 ),
-                const SizedBox(height: PixoraSpacing.sm),
+                const SizedBox(height: LumesteadSpacing.sm),
                 Flexible(child: SingleChildScrollView(child: body)),
                 if (actions.isNotEmpty) ...[
-                  const SizedBox(height: PixoraSpacing.lg),
+                  const SizedBox(height: LumesteadSpacing.lg),
                   Wrap(
-                    spacing: PixoraSpacing.sm,
-                    runSpacing: PixoraSpacing.xs,
+                    spacing: LumesteadSpacing.sm,
+                    runSpacing: LumesteadSpacing.xs,
                     alignment: WrapAlignment.end,
                     children: actions,
                   ),
@@ -143,8 +143,8 @@ class PixoraDialog extends StatelessWidget {
   }
 }
 
-class PixoraSheet extends StatelessWidget {
-  const PixoraSheet({
+class LumesteadSheet extends StatelessWidget {
+  const LumesteadSheet({
     super.key,
     required this.title,
     required this.child,
@@ -157,15 +157,15 @@ class PixoraSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
 
     final alignment = theme.isCompact
         ? Alignment.bottomCenter
         : Alignment.center;
     final radius = theme.isCompact
-        ? const BorderRadius.vertical(top: Radius.circular(PixoraRadius.lg))
-        : PixoraRadius.lgAll;
+        ? const BorderRadius.vertical(top: Radius.circular(LumesteadRadius.lg))
+        : LumesteadRadius.lgAll;
 
     return Align(
       alignment: alignment,
@@ -178,7 +178,7 @@ class PixoraSheet extends StatelessWidget {
           top: false,
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(PixoraSpacing.lg),
+            padding: const EdgeInsets.all(LumesteadSpacing.lg),
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: radius,
@@ -193,10 +193,12 @@ class PixoraSheet extends StatelessWidget {
                     child: Container(
                       width: 36,
                       height: 4,
-                      margin: const EdgeInsets.only(bottom: PixoraSpacing.sm),
+                      margin: const EdgeInsets.only(
+                        bottom: LumesteadSpacing.sm,
+                      ),
                       decoration: BoxDecoration(
                         color: colors.hairline,
-                        borderRadius: PixoraRadius.pillAll,
+                        borderRadius: LumesteadRadius.pillAll,
                       ),
                     ),
                   ),
@@ -206,14 +208,14 @@ class PixoraSheet extends StatelessWidget {
                       child: Text(title, style: theme.typography.titleMedium),
                     ),
                     if (onClose != null)
-                      PixoraIconButton(
-                        icon: PixoraIcons.close,
+                      LumesteadIconButton(
+                        icon: LumesteadIcons.close,
                         tooltip: 'Close',
                         onPressed: onClose,
                       ),
                   ],
                 ),
-                const SizedBox(height: PixoraSpacing.sm),
+                const SizedBox(height: LumesteadSpacing.sm),
                 Flexible(child: SingleChildScrollView(child: child)),
               ],
             ),
@@ -225,8 +227,8 @@ class PixoraSheet extends StatelessWidget {
 }
 
 @immutable
-class PixoraDropdownOption<T> {
-  const PixoraDropdownOption({
+class LumesteadDropdownOption<T> {
+  const LumesteadDropdownOption({
     required this.value,
     required this.label,
     this.icon,
@@ -238,8 +240,8 @@ class PixoraDropdownOption<T> {
 }
 
 /// Accessible dropdown selector built cleanly on OverlayPortal.
-class PixoraDropdown<T> extends StatefulWidget {
-  const PixoraDropdown({
+class LumesteadDropdown<T> extends StatefulWidget {
+  const LumesteadDropdown({
     super.key,
     required this.value,
     required this.options,
@@ -248,21 +250,21 @@ class PixoraDropdown<T> extends StatefulWidget {
   });
 
   final T value;
-  final List<PixoraDropdownOption<T>> options;
+  final List<LumesteadDropdownOption<T>> options;
   final ValueChanged<T> onChanged;
   final String? label;
 
   @override
-  State<PixoraDropdown<T>> createState() => _PixoraDropdownState<T>();
+  State<LumesteadDropdown<T>> createState() => _LumesteadDropdownState<T>();
 }
 
-class _PixoraDropdownState<T> extends State<PixoraDropdown<T>> {
+class _LumesteadDropdownState<T> extends State<LumesteadDropdown<T>> {
   final OverlayPortalController _overlayController = OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final selected = widget.options.firstWhere(
       (o) => o.value == widget.value,
@@ -293,10 +295,10 @@ class _PixoraDropdownState<T> extends State<PixoraDropdown<T>> {
                     maxWidth: 260,
                   ),
                   child: Container(
-                    padding: const EdgeInsets.all(PixoraSpacing.xxs),
+                    padding: const EdgeInsets.all(LumesteadSpacing.xxs),
                     decoration: BoxDecoration(
                       color: colors.surfaceRaised,
-                      borderRadius: PixoraRadius.mdAll,
+                      borderRadius: LumesteadRadius.mdAll,
                       border: Border.all(color: colors.hairline),
                     ),
                     child: Column(
@@ -328,15 +330,15 @@ class _PixoraDropdownState<T> extends State<PixoraDropdown<T>> {
             onTap: _overlayController.toggle,
             child: Container(
               constraints: const BoxConstraints(
-                minHeight: PixoraSizes.minTouchTarget,
+                minHeight: LumesteadSizes.minTouchTarget,
               ),
               padding: const EdgeInsets.symmetric(
-                horizontal: PixoraSpacing.sm,
-                vertical: PixoraSpacing.xs,
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xs,
               ),
               decoration: BoxDecoration(
                 color: colors.surface,
-                borderRadius: PixoraRadius.smAll,
+                borderRadius: LumesteadRadius.smAll,
                 border: Border.all(color: colors.hairline),
               ),
               child: Row(
@@ -345,16 +347,16 @@ class _PixoraDropdownState<T> extends State<PixoraDropdown<T>> {
                   if (selected.icon != null) ...[
                     Icon(
                       selected.icon,
-                      size: PixoraSizes.iconSm,
+                      size: LumesteadSizes.iconSm,
                       color: colors.textSecondary,
                     ),
-                    const SizedBox(width: PixoraSpacing.xs),
+                    const SizedBox(width: LumesteadSpacing.xs),
                   ],
                   Text(selected.label, style: theme.typography.labelMedium),
-                  const SizedBox(width: PixoraSpacing.xs),
+                  const SizedBox(width: LumesteadSpacing.xs),
                   Icon(
-                    PixoraIcons.chevronDown,
-                    size: PixoraSizes.iconSm,
+                    LumesteadIcons.chevronDown,
+                    size: LumesteadSizes.iconSm,
                     color: colors.textSecondary,
                   ),
                 ],
@@ -389,7 +391,7 @@ class _MenuOptionRowState extends State<_MenuOptionRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -399,29 +401,29 @@ class _MenuOptionRowState extends State<_MenuOptionRow> {
         onTap: widget.onTap,
         child: Container(
           constraints: const BoxConstraints(
-            minHeight: PixoraSizes.minTouchTarget,
+            minHeight: LumesteadSizes.minTouchTarget,
           ),
           padding: const EdgeInsets.symmetric(
-            horizontal: PixoraSpacing.sm,
-            vertical: PixoraSpacing.xs,
+            horizontal: LumesteadSpacing.sm,
+            vertical: LumesteadSpacing.xs,
           ),
           decoration: BoxDecoration(
             color: widget.selected
                 ? colors.accentPrimarySubtle
                 : (_hovered ? colors.surface : colors.surfaceRaised),
-            borderRadius: PixoraRadius.smAll,
+            borderRadius: LumesteadRadius.smAll,
           ),
           child: Row(
             children: [
               if (widget.icon != null) ...[
                 Icon(
                   widget.icon,
-                  size: PixoraSizes.iconSm,
+                  size: LumesteadSizes.iconSm,
                   color: widget.selected
                       ? colors.accentPrimary
                       : colors.textSecondary,
                 ),
-                const SizedBox(width: PixoraSpacing.xs),
+                const SizedBox(width: LumesteadSpacing.xs),
               ],
               Expanded(
                 child: Text(
@@ -435,8 +437,8 @@ class _MenuOptionRowState extends State<_MenuOptionRow> {
               ),
               if (widget.selected)
                 Icon(
-                  PixoraIcons.check,
-                  size: PixoraSizes.iconSm,
+                  LumesteadIcons.check,
+                  size: LumesteadSizes.iconSm,
                   color: colors.accentPrimary,
                 ),
             ],
@@ -448,8 +450,8 @@ class _MenuOptionRowState extends State<_MenuOptionRow> {
 }
 
 @immutable
-class PixoraContextMenuAction {
-  const PixoraContextMenuAction({
+class LumesteadContextMenuAction {
+  const LumesteadContextMenuAction({
     required this.label,
     required this.icon,
     required this.onTap,
@@ -463,15 +465,15 @@ class PixoraContextMenuAction {
 }
 
 /// Shows an anchored desktop context menu or mobile action sheet.
-Future<void> showPixoraContextMenu({
+Future<void> showLumesteadContextMenu({
   required BuildContext context,
   required Offset globalPosition,
   required String title,
-  required List<PixoraContextMenuAction> actions,
+  required List<LumesteadContextMenuAction> actions,
 }) {
-  final theme = PixoraTheme.of(context);
+  final theme = LumesteadTheme.of(context);
   if (theme.isCompact) {
-    return showPixoraSheet(
+    return showLumesteadSheet(
       context: context,
       title: title,
       child: Column(
@@ -479,14 +481,14 @@ Future<void> showPixoraContextMenu({
         children: [
           for (final action in actions)
             Padding(
-              padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
-              child: PixoraButton(
+              padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
+              child: LumesteadButton(
                 label: action.label,
                 leadingIcon: action.icon,
                 expand: true,
                 variant: action.isDestructive
-                    ? PixoraButtonVariant.danger
-                    : PixoraButtonVariant.secondary,
+                    ? LumesteadButtonVariant.danger
+                    : LumesteadButtonVariant.secondary,
                 onPressed: () {
                   Navigator.of(context).pop();
                   action.onTap();
@@ -502,8 +504,9 @@ Future<void> showPixoraContextMenu({
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close context menu',
-    barrierColor: PixoraTheme.of(context).colors.scrim.withValues(alpha: 0.02),
-    transitionDuration: PixoraMotion.instant,
+    barrierColor: LumesteadTheme.of(context).colors.scrim
+        .withValues(alpha: 0.02),
+    transitionDuration: LumesteadMotion.instant,
     pageBuilder: (menuContext, _, _) {
       final size = MediaQuery.sizeOf(menuContext);
       final left = globalPosition.dx.clamp(
@@ -514,7 +517,7 @@ Future<void> showPixoraContextMenu({
         16.0,
         (size.height - 280).clamp(16.0, size.height),
       );
-      final colors = PixoraTheme.of(menuContext).colors;
+      final colors = LumesteadTheme.of(menuContext).colors;
       return Stack(
         children: [
           Positioned(
@@ -523,10 +526,10 @@ Future<void> showPixoraContextMenu({
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 210, maxWidth: 240),
               child: Container(
-                padding: const EdgeInsets.all(PixoraSpacing.xxs),
+                padding: const EdgeInsets.all(LumesteadSpacing.xxs),
                 decoration: BoxDecoration(
                   color: colors.surfaceRaised,
-                  borderRadius: PixoraRadius.mdAll,
+                  borderRadius: LumesteadRadius.mdAll,
                   border: Border.all(color: colors.hairline),
                 ),
                 child: Column(

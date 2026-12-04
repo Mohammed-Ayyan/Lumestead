@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 /// Semantic spacing, radii, breakpoints, icon sizes, and component dimensions.
-class PixoraSpacing {
-  const PixoraSpacing._();
+class LumesteadSpacing {
+  const LumesteadSpacing._();
 
   static const double xxs = 4;
   static const double xs = 8;
@@ -14,8 +14,8 @@ class PixoraSpacing {
   static const double xxxl = 64;
 }
 
-class PixoraRadius {
-  const PixoraRadius._();
+class LumesteadRadius {
+  const LumesteadRadius._();
 
   static const double none = 0;
   static const double xs = 4;
@@ -31,23 +31,23 @@ class PixoraRadius {
   static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
 }
 
-enum PixoraViewportClass { compact, medium, expanded }
+enum LumesteadViewportClass { compact, medium, expanded }
 
-class PixoraBreakpoints {
-  const PixoraBreakpoints._();
+class LumesteadBreakpoints {
+  const LumesteadBreakpoints._();
 
   static const double compactMax = 600;
   static const double mediumMax = 1024;
 
-  static PixoraViewportClass ofWidth(double width) {
-    if (width < compactMax) return PixoraViewportClass.compact;
-    if (width < mediumMax) return PixoraViewportClass.medium;
-    return PixoraViewportClass.expanded;
+  static LumesteadViewportClass ofWidth(double width) {
+    if (width < compactMax) return LumesteadViewportClass.compact;
+    if (width < mediumMax) return LumesteadViewportClass.medium;
+    return LumesteadViewportClass.expanded;
   }
 }
 
-class PixoraSizes {
-  const PixoraSizes._();
+class LumesteadSizes {
+  const LumesteadSizes._();
 
   static const double minTouchTarget = 48;
   static const double buttonHeight = 48;
@@ -68,8 +68,8 @@ class PixoraSizes {
   static const double focusRingWidth = 2;
 }
 
-class PixoraOpacity {
-  const PixoraOpacity._();
+class LumesteadOpacity {
+  const LumesteadOpacity._();
 
   static const double disabled = 0.42;
   static const double subtleHover = 0.08;

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pixora/core/utils/git_blob_hash.dart';
-import 'package:pixora/domain/models/media_item.dart';
-import 'package:pixora/features/uploads/upload_queue_service.dart';
+import 'package:lumestead/core/utils/git_blob_hash.dart';
+import 'package:lumestead/domain/models/media_item.dart';
+import 'package:lumestead/features/uploads/upload_queue_service.dart';
 
 void main() {
   test(

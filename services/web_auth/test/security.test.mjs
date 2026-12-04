@@ -66,7 +66,7 @@ test('Preview server is strictly read-only and enforces CSRF + byte caps', async
     );
     const sha = 'a'.repeat(40);
     const mediaResp = await fetch(`${base}/api/media/owner/repo/${sha}`, {
-      headers: { Cookie: `pixora_session=${encodeURIComponent(cookie)}` },
+      headers: { Cookie: `lumestead_session=${encodeURIComponent(cookie)}` },
     });
     assert.equal(mediaResp.status, 413);
   } finally {

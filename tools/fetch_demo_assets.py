@@ -26,7 +26,7 @@ VIDEOS_DIR = ROOT / "assets" / "demo" / "videos"
 LICENSES_MD = ROOT / "assets" / "demo" / "LICENSES.md"
 CATALOG_JSON = ROOT / "assets" / "demo" / "demo_catalog.json"
 
-USER_AGENT = "PixoraDemoAssetBuilder/1.0 (open-source photo library demo)"
+USER_AGENT = "LumesteadDemoAssetBuilder/1.0 (open-source photo library demo)"
 
 # Diverse categories on Wikimedia Commons with high quality CC0 / Public Domain photography
 PHOTO_QUERIES = [
@@ -168,7 +168,7 @@ def build_exif_bytes(
     exif = Image.Exif()
     exif[0x010F] = make  # Make
     exif[0x0110] = model  # Model
-    exif[0x0131] = "PIXORA Demo Curated Asset"  # Software
+    exif[0x0131] = "Lumestead Demo Curated Asset"  # Software
     exif_dt = dt.replace("-", ":").replace("T", " ").replace("Z", "")
     exif[0x0132] = exif_dt  # DateTime
     exif[0x9003] = exif_dt  # DateTimeOriginal
@@ -212,7 +212,7 @@ def main() -> int:
 
             dl_url = item["thumburl"] or item["url"]
             tmp_file = PHOTOS_DIR / f"_tmp_{idx}.bin"
-            out_name = f"pixora_demo_{idx:03d}.jpg"
+            out_name = f"lumestead_demo_{idx:03d}.jpg"
             out_path = PHOTOS_DIR / out_name
             try:
                 download_file(dl_url, tmp_file)
@@ -289,8 +289,8 @@ def main() -> int:
             seen_titles.add(title)
 
             tmp_vid = VIDEOS_DIR / f"_tmp_v{v_idx}.webm"
-            out_vid = VIDEOS_DIR / f"pixora_clip_{v_idx:02d}.mp4"
-            out_poster = VIDEOS_DIR / f"pixora_clip_{v_idx:02d}_poster.jpg"
+            out_vid = VIDEOS_DIR / f"lumestead_clip_{v_idx:02d}.mp4"
+            out_poster = VIDEOS_DIR / f"lumestead_clip_{v_idx:02d}_poster.jpg"
             try:
                 # Download only first 6 MB via Range when server supports it so 7s clip transcodes fast
                 subprocess.run(
@@ -392,7 +392,7 @@ def main() -> int:
     CATALOG_JSON.write_text(json.dumps(catalog, indent=2), encoding="utf-8")
 
     lines = [
-        "# PIXORA Demo Content Provenance & Licences",
+        "# Lumestead Demo Content Provenance & Licences",
         "",
         "All bundled demonstration photographs and video clips are sourced from Wikimedia Commons under **CC0 1.0 Universal** or **Public Domain** dedications and resized/transcoded locally for offline bundle efficiency.",
         "",

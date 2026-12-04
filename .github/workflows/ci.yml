@@ -1,4 +1,4 @@
-name: PIXORA CI
+name: Lumestead CI
 
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: flutter build web --wasm --dart-define=PIXORA_HOSTED_PREVIEW=true
+      - run: flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true
 
   build-windows:
     needs: analyze-and-test

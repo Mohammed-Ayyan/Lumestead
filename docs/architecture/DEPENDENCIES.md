@@ -1,4 +1,4 @@
-# PIXORA — Verified Dependencies & API Sources (`DEPENDENCIES.md`)
+# Lumestead — Verified Dependencies & API Sources (`DEPENDENCIES.md`)
 
 Last verified: **2026-12-04**
 Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
@@ -14,7 +14,7 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | `material_ui` | `^1.0.0` | Decoupled Material primitives & localization delegates (`GlobalMaterialLocalizations.delegates`) | All | BSD-3-Clause | `pub.dev/packages/material_ui` (2026-12-04) |
 | `cupertino_ui` | `^1.0.0` | Decoupled Cupertino primitives (iOS scroll/dialogs) | All | BSD-3-Clause | `pub.dev/packages/cupertino_ui` (2026-12-04) |
 
-> **Rule A3 Note:** `package:flutter/material.dart` and `package:flutter/cupertino.dart` are deprecated in Flutter 3.50 and strictly forbidden across PIXORA.
+> **Rule A3 Note:** `package:flutter/material.dart` and `package:flutter/cupertino.dart` are deprecated in Flutter 3.50 and strictly forbidden across Lumestead.
 
 ## 2. Application Packages
 
@@ -43,6 +43,6 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 - **User-to-server token expiry:** Access token (`ghu_`) expires after **8 hours** (`28,800 s`); refresh token (`ghr_`) expires after **6 months** (`15,897,600 s`) unused and rotates on every refresh.
 - **Single file limits:** Hard block at **100 MiB** for regular Git pushes; Git push warning at **50 MiB**; Contents API JSON returns Base64 `content` only for files **`<= 1 MiB`** (use `Accept: application/vnd.github.v3.raw` or Git Blobs API `/git/blobs/{sha}` for `1–100 MiB`).
 - **Repository size guidance:** Recommend keeping `.git` ideally **`< 1 GB`**, strongly **`< 5 GB`** (hard push limit `2 GB/push`, on-disk guidance `< 10 GB`).
-- **Git Trees API truncation:** `recursive=1` truncates above **100,000 entries** or **7 MB** payload (`"truncated": true`). PIXORA falls back to iterative non-recursive subtree fetches when `truncated == true`.
+- **Git Trees API truncation:** `recursive=1` truncates above **100,000 entries** or **7 MB** payload (`"truncated": true`). Lumestead falls back to iterative non-recursive subtree fetches when `truncated == true`.
 - **Rate limits:** Authenticated REST limit **5,000 req/hr**; secondary rate limits apply to bursty content creation. Conditional requests (`If-None-Match` ETag) do not consume rate-limit quota on `304 Not Modified`.
-- **Terms & Acceptable Use:** GitHub prohibits using repositories as general-purpose CDNs or abusive bandwidth-heavy media hosting. PIXORA surfaces these limits and storage guidance transparently in onboarding and settings.
+- **Terms & Acceptable Use:** GitHub prohibits using repositories as general-purpose CDNs or abusive bandwidth-heavy media hosting. Lumestead surfaces these limits and storage guidance transparently in onboarding and settings.

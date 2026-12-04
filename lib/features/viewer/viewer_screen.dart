@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
-import '../../design_system/components/pixora_button.dart';
-import '../../design_system/components/pixora_dialog.dart';
-import '../../design_system/components/pixora_icon_button.dart';
-import '../../design_system/components/pixora_state_view.dart';
-import '../../design_system/icons/pixora_icons.dart';
-import '../../design_system/theme/pixora_theme.dart';
-import '../../design_system/tokens/pixora_spacing.dart';
+import '../../design_system/components/lumestead_button.dart';
+import '../../design_system/components/lumestead_dialog.dart';
+import '../../design_system/components/lumestead_icon_button.dart';
+import '../../design_system/components/lumestead_state_view.dart';
+import '../../design_system/icons/lumestead_icons.dart';
+import '../../design_system/theme/lumestead_theme.dart';
+import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/media_item.dart';
 
 class ViewerScreen extends ConsumerStatefulWidget {
@@ -59,7 +59,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final snapshot = ref.watch(libraryControllerProvider).value;
     final items = ref.watch(filteredLibraryItemsProvider);
@@ -69,7 +69,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       return ColoredBox(
         color: colors.background,
         child: Center(
-          child: PixoraButton(
+          child: LumesteadButton(
             label: 'Back to library',
             onPressed: () => context.pop(),
           ),
@@ -132,7 +132,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                         .read(toastQueueProvider.notifier)
                         .show(
                           'Prepared ${item.fileName} (${item.sizeFormatted})',
-                          tone: PixoraToastTone.info,
+                          tone: LumesteadToastTone.info,
                         );
                   },
                   onDelete: canWrite
@@ -168,28 +168,28 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                             ),
                             if (!theme.isCompact && hasPrev)
                               Positioned(
-                                left: PixoraSpacing.md,
+                                left: LumesteadSpacing.md,
                                 top: 0,
                                 bottom: 0,
                                 child: Center(
-                                  child: PixoraIconButton(
-                                    icon: PixoraIcons.chevronLeft,
+                                  child: LumesteadIconButton(
+                                    icon: LumesteadIcons.chevronLeft,
                                     tooltip: 'Previous (Left arrow)',
-                                    variant: PixoraIconButtonVariant.overlay,
+                                    variant: LumesteadIconButtonVariant.overlay,
                                     onPressed: () => _stepItem(items, -1),
                                   ),
                                 ),
                               ),
                             if (!theme.isCompact && hasNext)
                               Positioned(
-                                right: PixoraSpacing.md,
+                                right: LumesteadSpacing.md,
                                 top: 0,
                                 bottom: 0,
                                 child: Center(
-                                  child: PixoraIconButton(
-                                    icon: PixoraIcons.chevronRight,
+                                  child: LumesteadIconButton(
+                                    icon: LumesteadIcons.chevronRight,
                                     tooltip: 'Next (Right arrow)',
-                                    variant: PixoraIconButtonVariant.overlay,
+                                    variant: LumesteadIconButtonVariant.overlay,
                                     onPressed: () => _stepItem(items, 1),
                                   ),
                                 ),
@@ -199,7 +199,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       ),
                       if (_showInspector && !theme.isCompact)
                         Container(
-                          width: PixoraSizes.inspectorPanelWidth,
+                          width: LumesteadSizes.inspectorPanelWidth,
                           decoration: BoxDecoration(
                             color: colors.surface,
                             border: Border(
@@ -207,7 +207,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                             ),
                           ),
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(PixoraSpacing.lg),
+                            padding: const EdgeInsets.all(LumesteadSpacing.lg),
                             child: _InspectorContent(item: item),
                           ),
                         ),
@@ -235,7 +235,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   Widget _buildStageMedia(BuildContext context, MediaItem item) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     final asset = item.isVideo
         ? item.bundledPosterAssetPath
@@ -252,31 +252,31 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(PixoraSpacing.lg),
+      padding: const EdgeInsets.all(LumesteadSpacing.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
             child: ClipRRect(
-              borderRadius: PixoraRadius.mdAll,
+              borderRadius: LumesteadRadius.mdAll,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   if (asset != null) Image.asset(asset, fit: BoxFit.contain),
                   Container(
-                    padding: const EdgeInsets.all(PixoraSpacing.md),
+                    padding: const EdgeInsets.all(LumesteadSpacing.md),
                     decoration: BoxDecoration(
                       color: colors.overlaySurface,
-                      borderRadius: PixoraRadius.pillAll,
+                      borderRadius: LumesteadRadius.pillAll,
                     ),
-                    child: PixoraIconButton(
+                    child: LumesteadIconButton(
                       icon: _videoPlaying
-                          ? PixoraIcons.pause
-                          : PixoraIcons.play,
+                          ? LumesteadIcons.pause
+                          : LumesteadIcons.play,
                       tooltip: _videoPlaying
                           ? 'Pause clip preview'
                           : 'Play clip (${item.codec ?? 'H.264 / MP4'})',
-                      variant: PixoraIconButtonVariant.overlay,
+                      variant: LumesteadIconButtonVariant.overlay,
                       onPressed: () {
                         setState(() => _videoPlaying = !_videoPlaying);
                         ref
@@ -291,7 +291,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               ),
             ),
           ),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           Text(
             '${item.codec ?? 'H.264 / MP4'} · ${item.durationFormatted} · ${item.width}×${item.height}',
             style: theme.typography.caption,
@@ -302,7 +302,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   void _openCompactInspector(BuildContext context, MediaItem item) {
-    showPixoraSheet<void>(
+    showLumesteadSheet<void>(
       context: context,
       title: 'Details & EXIF',
       child: _InspectorContent(item: item),
@@ -310,8 +310,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   void _confirmDelete(BuildContext context, MediaItem item) {
-    final theme = PixoraTheme.of(context);
-    showPixoraDialog<void>(
+    final theme = LumesteadTheme.of(context);
+    showLumesteadDialog<void>(
       context: context,
       title: 'Delete ${item.fileName}?',
       body: Text(
@@ -319,14 +319,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         style: theme.typography.bodyMedium,
       ),
       actions: [
-        PixoraButton(
+        LumesteadButton(
           label: 'Cancel',
-          variant: PixoraButtonVariant.secondary,
+          variant: LumesteadButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        PixoraButton(
+        LumesteadButton(
           label: 'Delete',
-          variant: PixoraButtonVariant.danger,
+          variant: LumesteadButtonVariant.danger,
           onPressed: () async {
             Navigator.of(context).pop();
             await ref.read(libraryControllerProvider.notifier).deleteByIds({
@@ -365,23 +365,23 @@ class _ViewerTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
     return Container(
-      height: PixoraSizes.topToolbarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: PixoraSpacing.sm),
+      height: LumesteadSizes.topToolbarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: LumesteadSpacing.sm),
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(bottom: BorderSide(color: colors.hairline)),
       ),
       child: Row(
         children: [
-          PixoraIconButton(
-            icon: PixoraIcons.back,
+          LumesteadIconButton(
+            icon: LumesteadIcons.back,
             tooltip: 'Back (Esc)',
             onPressed: onBack,
           ),
-          const SizedBox(width: PixoraSpacing.xs),
+          const SizedBox(width: LumesteadSpacing.xs),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -402,29 +402,29 @@ class _ViewerTopBar extends StatelessWidget {
               ],
             ),
           ),
-          PixoraIconButton(
+          LumesteadIconButton(
             icon: item.isFavorite
-                ? PixoraIcons.favoritesFilled
-                : PixoraIcons.favorites,
+                ? LumesteadIcons.favoritesFilled
+                : LumesteadIcons.favorites,
             tooltip: 'Favourite (F)',
             isActive: item.isFavorite,
             activeColor: colors.accentSecondary,
             onPressed: onToggleFavorite,
           ),
-          PixoraIconButton(
-            icon: PixoraIcons.download,
+          LumesteadIconButton(
+            icon: LumesteadIcons.download,
             tooltip: 'Download original',
             onPressed: onDownload,
           ),
-          PixoraIconButton(
-            icon: PixoraIcons.info,
+          LumesteadIconButton(
+            icon: LumesteadIcons.info,
             tooltip: 'Info & EXIF (I)',
             isActive: inspectorOpen,
             onPressed: onToggleInspector,
           ),
           if (onDelete != null)
-            PixoraIconButton(
-              icon: PixoraIcons.delete,
+            LumesteadIconButton(
+              icon: LumesteadIcons.delete,
               tooltip: 'Delete',
               onPressed: onDelete,
             ),
@@ -441,14 +441,14 @@ class _InspectorContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     final exif = item.exif;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('File & Repository', style: theme.typography.titleMedium),
-        const SizedBox(height: PixoraSpacing.sm),
+        const SizedBox(height: LumesteadSpacing.sm),
         _MetaRow(label: 'Filename', value: item.fileName),
         _MetaRow(label: 'Path', value: item.path),
         _MetaRow(
@@ -462,9 +462,9 @@ class _InspectorContent extends StatelessWidget {
           value: item.capturedAt.toIso8601String().split('T').first,
         ),
         if (exif != null) ...[
-          const SizedBox(height: PixoraSpacing.md),
+          const SizedBox(height: LumesteadSpacing.md),
           Text('Camera & Exposure', style: theme.typography.titleMedium),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           _MetaRow(label: 'Camera', value: exif.cameraDisplay),
           if (exif.lensModel != null)
             _MetaRow(label: 'Lens', value: exif.lensModel!),
@@ -476,9 +476,9 @@ class _InspectorContent extends StatelessWidget {
           ),
         ],
         if (item.license != null) ...[
-          const SizedBox(height: PixoraSpacing.md),
+          const SizedBox(height: LumesteadSpacing.md),
           Text('Attribution', style: theme.typography.titleMedium),
-          const SizedBox(height: PixoraSpacing.sm),
+          const SizedBox(height: LumesteadSpacing.sm),
           _MetaRow(label: 'Licence', value: item.license!),
           if (item.author != null)
             _MetaRow(label: 'Author', value: item.author!),
@@ -495,9 +495,9 @@ class _MetaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = PixoraTheme.of(context);
+    final theme = LumesteadTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: PixoraSpacing.xs),
+      padding: const EdgeInsets.only(bottom: LumesteadSpacing.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -525,12 +525,12 @@ class _FilmstripBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = PixoraTheme.of(context).colors;
+    final colors = LumesteadTheme.of(context).colors;
     return Container(
       height: 68,
       padding: const EdgeInsets.symmetric(
-        horizontal: PixoraSpacing.md,
-        vertical: PixoraSpacing.xs,
+        horizontal: LumesteadSpacing.md,
+        vertical: LumesteadSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: colors.surface,
@@ -539,7 +539,7 @@ class _FilmstripBar extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: PixoraSpacing.xs),
+        separatorBuilder: (_, _) => const SizedBox(width: LumesteadSpacing.xs),
         itemBuilder: (context, index) {
           final item = items[index];
           final active = item.id == currentId;
@@ -551,14 +551,14 @@ class _FilmstripBar extends StatelessWidget {
             child: Container(
               width: 52,
               decoration: BoxDecoration(
-                borderRadius: PixoraRadius.xsAll,
+                borderRadius: LumesteadRadius.xsAll,
                 border: Border.all(
                   color: active ? colors.accentPrimary : colors.hairline,
                   width: active ? 2 : 1,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: PixoraRadius.xsAll,
+                borderRadius: LumesteadRadius.xsAll,
                 child: asset != null
                     ? Image(
                         image: ResizeImage(AssetImage(asset), width: 120),
