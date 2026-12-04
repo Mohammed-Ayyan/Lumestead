@@ -33,6 +33,33 @@ class SmartAlbumQuery {
     if (year != null && item.capturedAt.year != year) return false;
     return true;
   }
+
+  Map<String, dynamic> toJson() => {
+    if (mediaType != null)
+      'mediaTypes': [mediaType == MediaType.video ? 'video' : 'image'],
+    if (favoritesOnly) 'favoritesOnly': true,
+    if (minAspectRatio != null) 'minAspectRatio': minAspectRatio,
+    if (cameraMake != null && cameraMake!.isNotEmpty) 'cameraMake': cameraMake,
+    if (year != null) 'year': year,
+  };
+
+  factory SmartAlbumQuery.fromJson(Map<String, dynamic> json) {
+    final types = (json['mediaTypes'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString().toLowerCase())
+        .toList();
+    MediaType? mediaType;
+    if (types.length == 1) {
+      if (types.first == 'image') mediaType = MediaType.image;
+      if (types.first == 'video') mediaType = MediaType.video;
+    }
+    return SmartAlbumQuery(
+      mediaType: mediaType,
+      favoritesOnly: json['favoritesOnly'] as bool? ?? false,
+      minAspectRatio: (json['minAspectRatio'] as num?)?.toDouble(),
+      cameraMake: json['cameraMake'] as String?,
+      year: (json['year'] as num?)?.toInt(),
+    );
+  }
 }
 
 @immutable

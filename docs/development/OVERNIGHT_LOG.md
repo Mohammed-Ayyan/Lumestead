@@ -24,3 +24,9 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `test/core/jpeg_gps_stripper_test.dart` (5/5), `test/features/write_engine_integration_test.dart` (4/4), `test/widget/` (16/16 including 200% text scale & accessibility), `flutter analyze --fatal-infos` (0 issues), `python tools/secret_scan.py --history`. Goldens updated cleanly for the new header Upload button.
 - **Blocked:** None.
 - **Next:** Milestone 4 — `.lumestead/` metadata sync hardening (`manifest.json`, `minSupportedReader` read-only gate, smart albums serialized as filter queries, corrupt/missing resilience, two-client `A->B`/`B->A` convergence tests).
+
+### Milestone 4 — `.lumestead/` Metadata Sync Hardening (2026-12-05T02:59:30+05:30)
+- **Done:** Added JSON serialization (`toJson`/`fromJson`) for `SmartAlbumQuery` (`lib/domain/models/album.dart`), `ManifestSmartAlbumEntry` & `LumesteadManifestDocument` (`minSupportedReader`, `mediaRoots`, `thumbnailStorage`, `smartAlbums`), and `LumesteadMetadataMerger.mergeManifest` with strict commutative equal-timestamp tie-breaking across `mergeAlbum`, `mergeFavorites`, and `mergeManifest`. Updated `LibrarySnapshot` (`metadataRequiresNewerReader`, `minSupportedReader`, `metadataWarnings`) and `GitHubStorageProvider` + `LibraryScreen` to tolerate missing `.lumestead/`, ignore malformed/corrupt metadata files gracefully, load smart albums from `manifest.json`, and lock writes read-only with a warning banner when `minSupportedReader > currentSupportedVersion`. Expanded `test/data/metadata_merge_test.dart`.
+- **Verified:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (`72 passed, 5 skipped`).
+- **Blocked:** None.
+- **Next:** Milestone 5 — Real SQLite FTS search & lazy EXIF detail caching.

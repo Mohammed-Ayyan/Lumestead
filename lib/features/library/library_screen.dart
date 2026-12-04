@@ -336,6 +336,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         final heading = widget.favoritesOnlyView
             ? 'Favourites'
             : (widget.timelineMode ? 'Timeline' : 'All Memories');
+        final effectiveCanWrite =
+            canWrite && !snapshot.metadataRequiresNewerReader;
         final uploadState = ref.watch(uploadQueueControllerProvider);
 
         _maybeStart20kBenchmark(items.length);
@@ -367,12 +369,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           subtitle: snapshot.isFromOfflineCache
                               ? '$photoCount photos · $videoCount videos · Offline cache'
                               : '$photoCount photos · $videoCount videos',
-                          isReadOnly: !canWrite,
+                          isReadOnly: !effectiveCanWrite,
                           layoutMode: layoutMode,
                           sortOrder: sortOrder,
-                          canUpload: canWrite,
+                          canUpload: effectiveCanWrite,
                           pendingUploads: uploadState.pendingCount,
-                          onUploadPressed: canWrite
+                          onUploadPressed: effectiveCanWrite
                               ? () => showUploadQueueSheet(context, ref)
                               : null,
                           onToggleLayout: () {
@@ -388,6 +390,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               .read(gallerySortOrderProvider.notifier)
                               .setSort(val),
                         ),
+                        if (snapshot.metadataRequiresNewerReader ||
+                            snapshot.metadataWarnings.isNotEmpty) ...[
+                          const SizedBox(height: LumesteadSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.all(LumesteadSpacing.sm),
+                            decoration: BoxDecoration(
+                              color: theme.colors.surfaceRaised,
+                              borderRadius: LumesteadRadius.mdAll,
+                              border: Border.all(color: theme.colors.warning),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  LumesteadIcons.warning,
+                                  size: LumesteadSizes.iconMd,
+                                  color: theme.colors.warning,
+                                ),
+                                const SizedBox(width: LumesteadSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    snapshot.metadataRequiresNewerReader
+                                        ? 'This repository uses metadata format v${snapshot.minSupportedReader}. Opened read-only to protect your `.lumestead/` album metadata.'
+                                        : snapshot.metadataWarnings.join(' · '),
+                                    style: theme.typography.caption,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         SizedBox(
                           height: theme.isCompact
                               ? LumesteadSpacing.xs
@@ -474,7 +506,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     items: items,
                     layoutMode: layoutMode,
                     selectedIds: selectedIds,
-                    canWrite: canWrite,
+                    canWrite: effectiveCanWrite,
                   ),
                 const SliverToBoxAdapter(child: SizedBox(height: 96)),
               ],
@@ -504,7 +536,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: Center(
                   child: LumesteadSelectionBar(
                     selectedCount: selectedIds.length,
-                    canWrite: canWrite,
+                    canWrite: effectiveCanWrite,
                     onClear: () =>
                         ref.read(selectedMediaIdsProvider.notifier).clear(),
                     onFavoriteSelected: () async {
@@ -589,7 +621,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   },
                 ),
               ),
-            if (_isDragHovering && canWrite)
+            if (_isDragHovering && effectiveCanWrite)
               Positioned.fill(
                 child: IgnorePointer(
                   child: Container(
@@ -637,7 +669,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Focus(autofocus: false, child: contentStack),
         );
 
-        if (!canWrite) return interactive;
+        if (!effectiveCanWrite) return interactive;
 
         return DropTarget(
           onDragEntered: (_) => setState(() => _isDragHovering = true),

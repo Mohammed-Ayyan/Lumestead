@@ -114,6 +114,7 @@ class GitHubStorageProvider implements StorageProvider {
   final Map<String, String> _etagCache = {};
   final Map<String, LibrarySnapshot> _snapshotCache = {};
   final Map<String, Map<String, String>> _repoThumbShaMap = {};
+  final Set<String> _schemaLockedRepos = {};
   final ValueNotifier<RateLimitStatus?> rateLimitNotifier = ValueNotifier(null);
 
   String get _apiBase {
@@ -368,8 +369,38 @@ class GitHubStorageProvider implements StorageProvider {
     }
     _repoThumbShaMap[repo.fullName] = thumbMap;
 
-    final favShas = await _loadFavoriteShas(repo, branch, entries);
-    final albums = await _loadAlbums(repo, branch, entries);
+    final metadataWarnings = <String>[];
+    final manifestResult = await _loadManifest(
+      repo,
+      entries,
+      warnings: metadataWarnings,
+    );
+    final minReader = manifestResult?.minSupportedReader ?? 1;
+    final requiresNewer = !LumesteadMetadataMerger.canWriteSchema(minReader);
+    if (requiresNewer) {
+      _schemaLockedRepos.add(repo.fullName);
+    } else {
+      _schemaLockedRepos.remove(repo.fullName);
+    }
+
+    final favShas = await _loadFavoriteShas(
+      repo,
+      branch,
+      entries,
+      warnings: metadataWarnings,
+    );
+    final curatedAlbums = await _loadAlbums(
+      repo,
+      branch,
+      entries,
+      warnings: metadataWarnings,
+    );
+    final smartAlbums = [
+      for (final s
+          in manifestResult?.smartAlbums ?? const <ManifestSmartAlbumEntry>[])
+        if (!s.deleted) s.toAlbum(),
+    ];
+    final albums = [...curatedAlbums, ...smartAlbums];
 
     // Preserve any previously extracted real EXIF/dimensions from local cache
     final priorSnapshot =
@@ -430,6 +461,9 @@ class GitHubStorageProvider implements StorageProvider {
       syncedAt: DateTime.now().toUtc(),
       hasLumesteadFolder: hasLumestead,
       isFromOfflineCache: false,
+      metadataRequiresNewerReader: requiresNewer,
+      minSupportedReader: minReader,
+      metadataWarnings: List.unmodifiable(metadataWarnings),
     );
     _snapshotCache[cacheKey] = snapshot;
     await localDb?.saveLibrarySnapshot(
@@ -488,52 +522,82 @@ class GitHubStorageProvider implements StorageProvider {
     return result;
   }
 
+  Future<LumesteadManifestDocument?> _loadManifest(
+    RepositoryDescriptor repo,
+    List<Map<String, dynamic>> entries, {
+    required List<String> warnings,
+  }) async {
+    final entry = entries
+        .where((e) => e['path'] == '.lumestead/manifest.json')
+        .firstOrNull;
+    if (entry == null) return null;
+    try {
+      final raw = await _fetchBlobUtf8(repo, entry['sha'] as String);
+      return LumesteadManifestDocument.fromJsonString(raw);
+    } catch (_) {
+      warnings.add('Ignored malformed .lumestead/manifest.json');
+      return null;
+    }
+  }
+
   Future<Set<String>> _loadFavoriteShas(
     RepositoryDescriptor repo,
     BranchDescriptor branch,
-    List<Map<String, dynamic>> entries,
-  ) async {
+    List<Map<String, dynamic>> entries, {
+    required List<String> warnings,
+  }) async {
     final favEntry = entries
         .where((e) => e['path'] == '.lumestead/favorites.json')
         .firstOrNull;
     if (favEntry == null) return const {};
-    final raw = await _fetchBlobUtf8(repo, favEntry['sha'] as String);
-    final doc = FavoritesDocument.fromJsonString(raw);
-    return doc.entries.entries
-        .where((e) => e.value.state == MembershipState.active)
-        .map((e) => e.key)
-        .toSet();
+    try {
+      final raw = await _fetchBlobUtf8(repo, favEntry['sha'] as String);
+      final doc = FavoritesDocument.fromJsonString(raw);
+      return doc.entries.entries
+          .where((e) => e.value.state == MembershipState.active)
+          .map((e) => e.key)
+          .toSet();
+    } catch (_) {
+      warnings.add('Ignored malformed .lumestead/favorites.json');
+      return const {};
+    }
   }
 
   Future<List<Album>> _loadAlbums(
     RepositoryDescriptor repo,
     BranchDescriptor branch,
-    List<Map<String, dynamic>> entries,
-  ) async {
+    List<Map<String, dynamic>> entries, {
+    required List<String> warnings,
+  }) async {
     final albumEntries = entries.where((e) {
       final p = e['path'] as String? ?? '';
       return p.startsWith('.lumestead/albums/') && p.endsWith('.json');
     });
     final albums = <Album>[];
     for (final entry in albumEntries) {
-      final raw = await _fetchBlobUtf8(repo, entry['sha'] as String);
-      final doc = AlbumDocument.fromJsonString(raw);
-      if (doc.deleted) continue;
-      albums.add(
-        Album(
-          id: doc.id,
-          name: doc.name,
-          kind: AlbumKind.curated,
-          description: doc.description,
-          coverMediaId: doc.coverBlobSha,
-          memberBlobShas: doc.items.entries
-              .where((e) => e.value.state == MembershipState.active)
-              .map((e) => e.key)
-              .toList(growable: false),
-          createdAt: doc.createdAt,
-          updatedAt: doc.updatedAt,
-        ),
-      );
+      final path = entry['path'] as String? ?? '';
+      try {
+        final raw = await _fetchBlobUtf8(repo, entry['sha'] as String);
+        final doc = AlbumDocument.fromJsonString(raw);
+        if (doc.deleted) continue;
+        albums.add(
+          Album(
+            id: doc.id,
+            name: doc.name,
+            kind: AlbumKind.curated,
+            description: doc.description,
+            coverMediaId: doc.coverBlobSha,
+            memberBlobShas: doc.items.entries
+                .where((e) => e.value.state == MembershipState.active)
+                .map((e) => e.key)
+                .toList(growable: false),
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+          ),
+        );
+      } catch (_) {
+        warnings.add('Ignored malformed album file $path');
+      }
     }
     return albums;
   }
@@ -1237,6 +1301,40 @@ class GitHubStorageProvider implements StorageProvider {
       final treeEntries =
           ((treeResp.jsonBody as Map<String, dynamic>)['tree'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
+
+      // Guard: refuse writes to repositories whose .lumestead/manifest.json
+      // requires a newer reader version (ADR-004).
+      if (_schemaLockedRepos.contains(repo.fullName)) {
+        throw GitHubStorageException(
+          422,
+          'Repository uses a newer .lumestead/ metadata version; opened read-only.',
+        );
+      }
+      final manifestEntry = treeEntries
+          .where((e) => e['path'] == '.lumestead/manifest.json')
+          .firstOrNull;
+      if (manifestEntry != null && manifestEntry['sha'] != null) {
+        try {
+          final mRaw = await _fetchBlobUtf8(
+            repo,
+            manifestEntry['sha'] as String,
+          );
+          final mDoc = LumesteadManifestDocument.fromJsonString(mRaw);
+          if (!LumesteadMetadataMerger.canWriteSchema(
+            mDoc.minSupportedReader,
+          )) {
+            _schemaLockedRepos.add(repo.fullName);
+            throw GitHubStorageException(
+              422,
+              'Repository uses newer metadata schema v${mDoc.minSupportedReader}; opened read-only.',
+            );
+          }
+        } on GitHubStorageException {
+          rethrow;
+        } catch (_) {
+          // Malformed manifest does not block writes; continue safely.
+        }
+      }
 
       final treeItems = <Map<String, dynamic>>[];
 

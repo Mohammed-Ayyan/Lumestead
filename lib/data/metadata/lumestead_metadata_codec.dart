@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../domain/models/album.dart';
+
 enum MembershipState { active, tombstone }
 
 class MetadataItemEntry {
@@ -144,6 +146,116 @@ class AlbumDocument {
   }
 }
 
+class ManifestSmartAlbumEntry {
+  const ManifestSmartAlbumEntry({
+    required this.id,
+    required this.name,
+    required this.query,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deleted = false,
+  });
+
+  final String id;
+  final String name;
+  final SmartAlbumQuery query;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool deleted;
+
+  Album toAlbum() => Album(
+    id: id,
+    name: name,
+    kind: AlbumKind.smart,
+    smartQuery: query,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'query': query.toJson(),
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'updatedAt': updatedAt.toUtc().toIso8601String(),
+    if (deleted) 'deleted': true,
+  };
+
+  factory ManifestSmartAlbumEntry.fromJson(Map<String, dynamic> json) {
+    final now = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    return ManifestSmartAlbumEntry(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      query: SmartAlbumQuery.fromJson(
+        (json['query'] as Map<String, dynamic>?) ?? const {},
+      ),
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String).toUtc()
+          : now,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'] as String).toUtc()
+          : now,
+      deleted: json['deleted'] as bool? ?? false,
+    );
+  }
+}
+
+class LumesteadManifestDocument {
+  const LumesteadManifestDocument({
+    this.schemaVersion = 1,
+    this.minSupportedReader = 1,
+    required this.createdAt,
+    required this.updatedAt,
+    this.mediaRoots = const ['photos', 'videos'],
+    this.thumbnailStorage = 'local_only',
+    this.smartAlbums = const [],
+  });
+
+  final int schemaVersion;
+  final int minSupportedReader;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final List<String> mediaRoots;
+  final String thumbnailStorage;
+  final List<ManifestSmartAlbumEntry> smartAlbums;
+
+  String toJsonString() => const JsonEncoder.withIndent('  ').convert({
+    'schemaVersion': schemaVersion,
+    'minSupportedReader': minSupportedReader,
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'updatedAt': updatedAt.toUtc().toIso8601String(),
+    'mediaRoots': mediaRoots,
+    'thumbnailStorage': thumbnailStorage,
+    'smartAlbums': [for (final s in smartAlbums) s.toJson()],
+  });
+
+  factory LumesteadManifestDocument.fromJsonString(String source) {
+    final map = jsonDecode(source) as Map<String, dynamic>;
+    final now = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    final rawSmart = map['smartAlbums'] as List<dynamic>? ?? const [];
+    return LumesteadManifestDocument(
+      schemaVersion: (map['schemaVersion'] as num?)?.toInt() ?? 1,
+      minSupportedReader: (map['minSupportedReader'] as num?)?.toInt() ?? 1,
+      createdAt: map['createdAt'] != null
+          ? DateTime.parse(map['createdAt'] as String).toUtc()
+          : now,
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.parse(map['updatedAt'] as String).toUtc()
+          : now,
+      mediaRoots:
+          (map['mediaRoots'] as List<dynamic>? ?? const ['photos', 'videos'])
+              .map((e) => e.toString())
+              .toList(growable: false),
+      thumbnailStorage: map['thumbnailStorage'] as String? ?? 'local_only',
+      smartAlbums: [
+        for (final entry in rawSmart)
+          if (entry is Map<String, dynamic>)
+            ManifestSmartAlbumEntry.fromJson(entry),
+      ],
+    );
+  }
+}
+
 /// Deterministic LWW-Element-Set merge engine for `.lumestead/` documents (ADR-004).
 class LumesteadMetadataMerger {
   const LumesteadMetadataMerger._();
@@ -185,7 +297,9 @@ class LumesteadMetadataMerger {
   }
 
   static AlbumDocument mergeAlbum(AlbumDocument remote, AlbumDocument local) {
-    final useLocalMeta = local.updatedAt.isAfter(remote.updatedAt);
+    final timeCmp = local.updatedAt.compareTo(remote.updatedAt);
+    final useLocalMeta =
+        timeCmp > 0 || (timeCmp == 0 && local.name.compareTo(remote.name) > 0);
     return AlbumDocument(
       schemaVersion: currentSupportedVersion,
       id: remote.id,
@@ -195,9 +309,61 @@ class LumesteadMetadataMerger {
       createdAt: remote.createdAt.isBefore(local.createdAt)
           ? remote.createdAt
           : local.createdAt,
-      updatedAt: useLocalMeta ? local.updatedAt : remote.updatedAt,
+      updatedAt: timeCmp >= 0 ? local.updatedAt : remote.updatedAt,
       deleted: remote.deleted || local.deleted,
       items: mergeEntries(remote.items, local.items),
+    );
+  }
+
+  static LumesteadManifestDocument mergeManifest(
+    LumesteadManifestDocument remote,
+    LumesteadManifestDocument local,
+  ) {
+    final smartById = <String, ManifestSmartAlbumEntry>{
+      for (final s in remote.smartAlbums) s.id: s,
+    };
+    for (final s in local.smartAlbums) {
+      final existing = smartById[s.id];
+      if (existing == null) {
+        smartById[s.id] = s;
+      } else {
+        final cmp = s.updatedAt.compareTo(existing.updatedAt);
+        final pickS =
+            cmp > 0 || (cmp == 0 && s.name.compareTo(existing.name) > 0);
+        final chosen = pickS ? s : existing;
+        smartById[s.id] = ManifestSmartAlbumEntry(
+          id: chosen.id,
+          name: chosen.name,
+          query: chosen.query,
+          createdAt: existing.createdAt.isBefore(s.createdAt)
+              ? existing.createdAt
+              : s.createdAt,
+          updatedAt: cmp >= 0 ? s.updatedAt : existing.updatedAt,
+          deleted: existing.deleted || s.deleted,
+        );
+      }
+    }
+    final smartSorted = smartById.values.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+
+    return LumesteadManifestDocument(
+      schemaVersion: currentSupportedVersion,
+      minSupportedReader: remote.minSupportedReader > local.minSupportedReader
+          ? remote.minSupportedReader
+          : local.minSupportedReader,
+      createdAt: remote.createdAt.isBefore(local.createdAt)
+          ? remote.createdAt
+          : local.createdAt,
+      updatedAt: remote.updatedAt.isAfter(local.updatedAt)
+          ? remote.updatedAt
+          : local.updatedAt,
+      mediaRoots: {...remote.mediaRoots, ...local.mediaRoots}.toList()..sort(),
+      thumbnailStorage:
+          (remote.thumbnailStorage == 'repo_and_local' ||
+              local.thumbnailStorage == 'repo_and_local')
+          ? 'repo_and_local'
+          : 'local_only',
+      smartAlbums: smartSorted,
     );
   }
 
@@ -208,7 +374,11 @@ class LumesteadMetadataMerger {
     final cmp = a.modifiedAt.compareTo(b.modifiedAt);
     if (cmp > 0) return a;
     if (cmp < 0) return b;
-    // Deterministic tie-breaker when timestamps are identical
-    return a.actor.compareTo(b.actor) >= 0 ? a : b;
+    final actorCmp = a.actor.compareTo(b.actor);
+    if (actorCmp != 0) return actorCmp > 0 ? a : b;
+    if (a.state != b.state) {
+      return a.state == MembershipState.tombstone ? a : b;
+    }
+    return a.path.compareTo(b.path) >= 0 ? a : b;
   }
 }

@@ -111,6 +111,9 @@ class LibrarySnapshot {
     required this.syncedAt,
     this.hasLumesteadFolder = true,
     this.isFromOfflineCache = false,
+    this.metadataRequiresNewerReader = false,
+    this.minSupportedReader = 1,
+    this.metadataWarnings = const [],
   });
 
   final RepositoryDescriptor repository;
@@ -120,6 +123,9 @@ class LibrarySnapshot {
   final DateTime syncedAt;
   final bool hasLumesteadFolder;
   final bool isFromOfflineCache;
+  final bool metadataRequiresNewerReader;
+  final int minSupportedReader;
+  final List<String> metadataWarnings;
 }
 
 enum ThumbnailSize {
