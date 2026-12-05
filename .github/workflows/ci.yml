@@ -20,7 +20,7 @@ jobs:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format --output=none --set-exit-if-changed lib test spikes integration_test
       - run: flutter analyze --fatal-infos
       - run: flutter test
 
@@ -44,7 +44,8 @@ jobs:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true
+      - run: flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json
+      - run: flutter build web --no-wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json
 
   build-windows:
     needs: analyze-and-test
@@ -56,7 +57,7 @@ jobs:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: flutter build windows --release --dart-define-from-file=env/flutter.official.json
 
   build-android:
     needs: analyze-and-test
@@ -72,7 +73,7 @@ jobs:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: flutter build apk --release
+      - run: flutter build apk --release --dart-define-from-file=env/flutter.official.json
 
   build-ios-unsigned:
     needs: analyze-and-test
@@ -82,10 +83,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Secret scan across working tree and history
-        run: python tools/secret_scan.py --history
+        run: python3 tools/secret_scan.py --history
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"
           channel: stable
       - run: flutter pub get
-      - run: flutter build ios --no-codesign
+      - run: flutter build ios --no-codesign --dart-define-from-file=env/flutter.official.json

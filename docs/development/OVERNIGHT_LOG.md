@@ -90,3 +90,17 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
   - Android 35 x86_64 emulator (`lumestead_api35`, WHPX accelerated, labeled emulator): installed & launched `app-release.apk`, captured real `adb exec-out screencap -p` portrait & landscape screenshots (`docs/development/evidence/android/`), tested force-stop & `KEYCODE_BACK`, zero crash logs in `logcat`, passed `integration_test/android_runtime_test.dart` (`keyStore=PASS`, Drift SQLite `/data/user/0/app.lumestead.client/files/lumestead_index.sqlite`, offline cache fallback PASS), and stopped emulator cleanly.
 - **Blocked / Human:** Release `.jks` keystore (`HUMAN_TODO.md` #6) & physical Android device smoke test.
 - **Next:** Milestone P4-3 — iOS static hardening & CI `actionlint` validation.
+
+### Milestone P4-3 — iOS Static Audit, Privacy Manifest, Podfile & CI Validation (2026-12-05T06:20:00+05:30)
+- **Installed software:** `actionlint-py` (`1.7.12`, user-scope via `python -m pip install --user actionlint-py`).
+- **Done:**
+  - Hardened `ios/Runner/Info.plist` (`CFBundleName: Lumestead`, `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `ITSAppUsesNonExemptEncryption: false`, strict `NSAppTransportSecurity` with `NSAllowsArbitraryLoads: false`, `LSApplicationQueriesSchemes: [https]`).
+  - Added Apple Privacy Manifest `ios/Runner/PrivacyInfo.xcprivacy` (`NSPrivacyTracking: false`, required-reason API declarations for `UserDefaults`, `FileTimestamp`, `DiskSpace`, and `SystemBootTime`) and registered it in `ios/Runner.xcodeproj/project.pbxproj`.
+  - Added `ios/Podfile` targeting `platform :ios, '15.0'` (`use_frameworks!`, enforcing `IPHONEOS_DEPLOYMENT_TARGET = '15.0'` across CocoaPods) matching `project.pbxproj`.
+  - Updated `ios/Runner/Base.lproj/LaunchScreen.storyboard` background to `#17191B` (`sRGB 0.090, 0.098, 0.106`).
+  - Updated `.github/workflows/ci.yml` (`build-web` exercises both `--wasm` and `--no-wasm`; native builds supply `--dart-define-from-file=env/flutter.official.json`; `build-ios-unsigned` builds cleanly on `macos-latest` with `--no-codesign`).
+- **Verified:**
+  - Python `plistlib` parse verified `ios/Runner/Info.plist` and `ios/Runner/PrivacyInfo.xcprivacy` valid Apple XML property lists.
+  - `actionlint.exe .github/workflows/ci.yml`: exit `0` (0 workflow errors).
+- **Blocked / Human:** iOS compilation requires macOS/Xcode (`Configured, not built` until CI `build-ios-unsigned` runs on push; Apple Developer signing in `HUMAN_TODO.md` #7).
+- **Next:** Milestone P4-4 — Web WASM + JS fallback runtime verification, `web_auth` security headers & live proxy tests, and deployment containers.

@@ -30,3 +30,7 @@
 6. **Android Release Keystore & Physical-Device Verification**
    - Generate an Android upload/release keystore outside the repository (`keytool -genkey -v -keystore lumestead-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lumestead`), copy `android/key.properties.example` to `android/key.properties` (gitignored), and run `flutter build appbundle --release --dart-define-from-file=env/flutter.official.json`.
    - Smoke-test `app-release.apk` on a physical Android phone (biometric/PIN Keystore unlock, Photo Picker upload, hardware H.264/HEVC video playback).
+
+7. **iOS macOS Build, Signing & Simulator/Device Smoke Verification**
+   - Push branch `phase-4` / open PR so GitHub Actions `build-ios-unsigned` (`macos-latest`) runs `flutter build ios --no-codesign`, or run `flutter build ios --no-codesign --dart-define-from-file=env/flutter.official.json` on a Mac with Xcode.
+   - Assign Apple Developer Team ID & provisioning profiles in Xcode to produce a signed IPA and verify on iPhone/iPad simulator & physical hardware (Keychain accessibility policy, PHPicker, native HEIC/HEVC).
