@@ -39,7 +39,7 @@ if (Test-Path $EnvLocal) {
   }
 }
 
-Write-Host "Building Lumestead Windows release using $DefineFile (App=$($cfg.LUMESTEAD_GITHUB_APP_SLUG), ClientID=$($cfg.LUMESTEAD_GITHUB_CLIENT_ID))..."
+Write-Host "Building Lumestead Windows release using $DefineFile (ReadOnly=$($cfg.LUMESTEAD_GITHUB_APP_SLUG)/$($cfg.LUMESTEAD_GITHUB_CLIENT_ID), Management=$($cfg.LUMESTEAD_MANAGEMENT_APP_SLUG)/$($cfg.LUMESTEAD_MANAGEMENT_CLIENT_ID))..."
 flutter build windows --release --dart-define-from-file="$DefineFile"
 if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE

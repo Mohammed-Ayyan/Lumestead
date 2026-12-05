@@ -258,6 +258,12 @@ export function persistConvertedApp({ rootDir, mode, data, webAuthPort, webOrigi
     ...(existingFlutter.LUMESTEAD_GITHUB_AUTH_BROKER_URL
       ? { LUMESTEAD_GITHUB_AUTH_BROKER_URL: existingFlutter.LUMESTEAD_GITHUB_AUTH_BROKER_URL }
       : {}),
+    ...(existingFlutter.LUMESTEAD_MANAGEMENT_CLIENT_ID
+      ? { LUMESTEAD_MANAGEMENT_CLIENT_ID: existingFlutter.LUMESTEAD_MANAGEMENT_CLIENT_ID }
+      : {}),
+    ...(existingFlutter.LUMESTEAD_MANAGEMENT_APP_SLUG
+      ? { LUMESTEAD_MANAGEMENT_APP_SLUG: existingFlutter.LUMESTEAD_MANAGEMENT_APP_SLUG }
+      : {}),
     ...(isManagement
       ? {
           LUMESTEAD_MANAGEMENT_CLIENT_ID: data.client_id,
@@ -271,5 +277,41 @@ export function persistConvertedApp({ rootDir, mode, data, webAuthPort, webOrigi
   };
   fs.writeFileSync(flutterJsonPath, JSON.stringify(nextFlutter, null, 2) + '\n', 'utf8');
 
-  return { pemRel, flutterJsonPath };
+  // Official release builds (--dart-define-from-file=env/flutter.official.json) also carry public client IDs/slugs (never secrets).
+  const officialJsonPath = path.join(envDir, 'flutter.official.json');
+  if (isManagement || mode === 'production' || fs.existsSync(officialJsonPath)) {
+    const existingOfficial = fs.existsSync(officialJsonPath)
+      ? JSON.parse(fs.readFileSync(officialJsonPath, 'utf8'))
+      : {};
+    const nextOfficial = {
+      LUMESTEAD_APP_NAME: existingOfficial.LUMESTEAD_APP_NAME || 'Lumestead',
+      LUMESTEAD_BUNDLE_ID: existingOfficial.LUMESTEAD_BUNDLE_ID || 'app.lumestead.client',
+      ...(existingOfficial.LUMESTEAD_GITHUB_CLIENT_ID
+        ? { LUMESTEAD_GITHUB_CLIENT_ID: existingOfficial.LUMESTEAD_GITHUB_CLIENT_ID }
+        : {}),
+      ...(existingOfficial.LUMESTEAD_GITHUB_APP_SLUG
+        ? { LUMESTEAD_GITHUB_APP_SLUG: existingOfficial.LUMESTEAD_GITHUB_APP_SLUG }
+        : {}),
+      ...(existingOfficial.LUMESTEAD_MANAGEMENT_CLIENT_ID
+        ? { LUMESTEAD_MANAGEMENT_CLIENT_ID: existingOfficial.LUMESTEAD_MANAGEMENT_CLIENT_ID }
+        : {}),
+      ...(existingOfficial.LUMESTEAD_MANAGEMENT_APP_SLUG
+        ? { LUMESTEAD_MANAGEMENT_APP_SLUG: existingOfficial.LUMESTEAD_MANAGEMENT_APP_SLUG }
+        : {}),
+      ...(isManagement
+        ? {
+            LUMESTEAD_MANAGEMENT_CLIENT_ID: data.client_id,
+            LUMESTEAD_MANAGEMENT_APP_SLUG: data.slug,
+          }
+        : mode === 'production'
+          ? {
+              LUMESTEAD_GITHUB_CLIENT_ID: data.client_id,
+              LUMESTEAD_GITHUB_APP_SLUG: data.slug,
+            }
+          : {}),
+    };
+    fs.writeFileSync(officialJsonPath, JSON.stringify(nextOfficial, null, 2) + '\n', 'utf8');
+  }
+
+  return { pemRel, flutterJsonPath, officialJsonPath };
 }

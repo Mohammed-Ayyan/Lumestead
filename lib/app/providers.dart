@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
 import '../core/errors/user_facing_error.dart';
@@ -330,6 +331,10 @@ class AuthController extends Notifier<AuthState> {
         ref
             .read(selectedRepoOverrideProvider.notifier)
             .hydrate(RepositoryDescriptor.fromJson(decoded));
+      }
+      final activityJson = await db.getPref('pref.write_activity_v1');
+      if (activityJson != null && activityJson.isNotEmpty) {
+        ref.read(writeActivityProvider.notifier).hydrateFromJson(activityJson);
       }
       if (branchName != null && branchName.isNotEmpty) {
         ref.read(selectedBranchOverrideProvider.notifier).hydrate(branchName);
@@ -969,8 +974,34 @@ final managementInstallationInspectionProvider =
         hostedBrokerUrl: '',
         localDb: ref.watch(localDatabaseProvider),
       );
-      return provider.inspectInstallations();
+      return provider.inspectInstallations(requireWritePermission: true);
     });
+
+/// Per-repository writability check combining Management session and repo scope.
+final isActiveRepoWritableProvider = Provider<bool>((ref) {
+  const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
+  if (isHosted) return false;
+  final storage = ref.watch(storageProvider);
+  if (!storage.capabilities.canWrite) return false;
+  if (storage is! GitHubStorageProvider) return true;
+  final activeRepo = ref.watch(activeRepositoryProvider);
+  final mgmtInspection = ref
+      .watch(managementInstallationInspectionProvider)
+      .value;
+  if (mgmtInspection != null) {
+    if (mgmtInspection.hasSuspendedOnly ||
+        mgmtInspection.hasUnacceptedWritePermission ||
+        mgmtInspection.repositories.isEmpty) {
+      return false;
+    }
+    if (activeRepo != null) {
+      return mgmtInspection.repositories.any(
+        (r) => r.fullName == activeRepo.fullName,
+      );
+    }
+  }
+  return true;
+});
 
 final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
   ref,
@@ -1074,6 +1105,29 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     state = await AsyncValue.guard(build);
   }
 
+  void _recordCommitWrite({
+    required StorageProvider provider,
+    required RepositoryDescriptor repo,
+    required String action,
+    required String summary,
+    String? explicitCommitSha,
+    bool showCommitToast = true,
+  }) {
+    final sha =
+        explicitCommitSha ??
+        (provider is GitHubStorageProvider ? provider.lastCommitSha : null);
+    if (sha == null || sha.isEmpty) return;
+    ref
+        .read(writeActivityProvider.notifier)
+        .recordCommit(
+          action: action,
+          summary: summary,
+          repoFullName: repo.fullName,
+          commitSha: sha,
+          showToast: showCommitToast,
+        );
+  }
+
   Future<void> toggleFavorite(MediaItem item) async {
     final snapshot = state.value;
     if (snapshot == null) return;
@@ -1084,6 +1138,14 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
       branch: snapshot.branch,
       item: item,
       isFavorite: nextFav,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Favourite',
+      summary: nextFav
+          ? 'Favourited ${item.fileName}'
+          : 'Unfavourited ${item.fileName}',
     );
     if (!ref.mounted) return;
     final updated = [
@@ -1106,6 +1168,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     final snapshot = state.value;
     if (snapshot == null) return;
     final provider = ref.read(storageProvider);
+    var count = 0;
     for (final item in snapshot.items.where((m) => ids.contains(m.id))) {
       if (!item.isFavorite) {
         await provider.setFavorite(
@@ -1114,7 +1177,16 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
           item: item,
           isFavorite: true,
         );
+        count++;
       }
+    }
+    if (count > 0) {
+      _recordCommitWrite(
+        provider: provider,
+        repo: snapshot.repository,
+        action: 'Favourite',
+        summary: 'Favourited $count item(s)',
+      );
     }
     if (!ref.mounted) return;
     final updated = [
@@ -1140,15 +1212,20 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   }) async {
     final snapshot = state.value;
     if (snapshot == null) return null;
-    final album = await ref
-        .read(storageProvider)
-        .createAlbum(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          name: name,
-          description: description,
-          initialItems: initial,
-        );
+    final provider = ref.read(storageProvider);
+    final album = await provider.createAlbum(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      name: name,
+      description: description,
+      initialItems: initial,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Album',
+      summary: 'Created album "$name"',
+    );
     if (!ref.mounted) return null;
     state = AsyncData(
       LibrarySnapshot(
@@ -1166,14 +1243,19 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   Future<void> addItemsToAlbum(String albumId, List<MediaItem> items) async {
     final snapshot = state.value;
     if (snapshot == null) return;
-    await ref
-        .read(storageProvider)
-        .addToAlbum(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          albumId: albumId,
-          items: items,
-        );
+    final provider = ref.read(storageProvider);
+    await provider.addToAlbum(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      albumId: albumId,
+      items: items,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Album',
+      summary: 'Added ${items.length} item(s) to album',
+    );
     if (!ref.mounted) return;
     await refresh();
   }
@@ -1181,14 +1263,19 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   Future<MediaItem?> renameItem(MediaItem item, String newFileName) async {
     final snapshot = state.value;
     if (snapshot == null) return null;
-    final updatedItem = await ref
-        .read(storageProvider)
-        .renameItem(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          item: item,
-          newFileName: newFileName,
-        );
+    final provider = ref.read(storageProvider);
+    final updatedItem = await provider.renameItem(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      item: item,
+      newFileName: newFileName,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Rename',
+      summary: 'Renamed ${item.fileName} -> ${updatedItem.fileName}',
+    );
     if (!ref.mounted) return updatedItem;
     final updated = [
       for (final m in snapshot.items)
@@ -1212,13 +1299,18 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   ) async {
     final snapshot = state.value;
     if (snapshot == null || destinationPathsByItem.isEmpty) return const [];
-    final movedList = await ref
-        .read(storageProvider)
-        .moveItems(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          destinationPathsByItem: destinationPathsByItem,
-        );
+    final provider = ref.read(storageProvider);
+    final movedList = await provider.moveItems(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      destinationPathsByItem: destinationPathsByItem,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Move',
+      summary: 'Moved ${movedList.length} item(s)',
+    );
     if (!ref.mounted) return movedList;
     final byId = {for (final m in movedList) m.id: m};
     final updated = [for (final m in snapshot.items) byId[m.id] ?? m];
@@ -1242,13 +1334,21 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
         .where((m) => ids.contains(m.id))
         .toList(growable: false);
     if (targets.isEmpty) return null;
-    final receipt = await ref
-        .read(storageProvider)
-        .deleteItems(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          items: targets,
-        );
+    final provider = ref.read(storageProvider);
+    final receipt = await provider.deleteItems(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      items: targets,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Delete',
+      summary: 'Deleted ${targets.length} item(s)',
+      explicitCommitSha: receipt.commitSha,
+      showCommitToast:
+          false, // Delete toast combines Undo + View commit on GitHub.
+    );
     if (!ref.mounted) return receipt;
     final remaining = snapshot.items
         .where((m) => !ids.contains(m.id))
@@ -1269,13 +1369,18 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   Future<void> undoDelete(DeleteCommitReceipt receipt) async {
     final snapshot = state.value;
     if (snapshot == null || receipt.deletedItems.isEmpty) return;
-    await ref
-        .read(storageProvider)
-        .undoDeleteCommit(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
-          receipt: receipt,
-        );
+    final provider = ref.read(storageProvider);
+    await provider.undoDeleteCommit(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      receipt: receipt,
+    );
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'Undo',
+      summary: 'Restored ${receipt.deletedItems.length} item(s)',
+    );
     if (!ref.mounted) return;
     await refresh();
   }
@@ -1473,6 +1578,111 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
   return list;
 });
 
+@immutable
+class WriteActivityEntry {
+  const WriteActivityEntry({
+    required this.action,
+    required this.summary,
+    required this.repoFullName,
+    required this.commitSha,
+    required this.timestamp,
+  });
+
+  final String action;
+  final String summary;
+  final String repoFullName;
+  final String commitSha;
+  final DateTime timestamp;
+
+  Uri get commitUrl =>
+      Uri.parse('https://github.com/$repoFullName/commit/$commitSha');
+
+  String get shortSha =>
+      commitSha.length > 7 ? commitSha.substring(0, 7) : commitSha;
+
+  Map<String, dynamic> toJson() => {
+    'action': action,
+    'summary': summary,
+    'repoFullName': repoFullName,
+    'commitSha': commitSha,
+    'timestamp': timestamp.toUtc().toIso8601String(),
+  };
+
+  factory WriteActivityEntry.fromJson(Map<String, dynamic> json) {
+    return WriteActivityEntry(
+      action: json['action'] as String? ?? 'Edit',
+      summary: json['summary'] as String? ?? '',
+      repoFullName: json['repoFullName'] as String? ?? '',
+      commitSha: json['commitSha'] as String? ?? '',
+      timestamp:
+          DateTime.tryParse(json['timestamp'] as String? ?? '')?.toUtc() ??
+          DateTime.now().toUtc(),
+    );
+  }
+}
+
+class WriteActivityNotifier extends Notifier<List<WriteActivityEntry>> {
+  static const int maxEntries = 20;
+
+  @override
+  List<WriteActivityEntry> build() => const [];
+
+  void hydrateFromJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        final entries = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(WriteActivityEntry.fromJson)
+            .take(maxEntries)
+            .toList(growable: false);
+        state = entries;
+      }
+    } catch (_) {}
+  }
+
+  void recordCommit({
+    required String action,
+    required String summary,
+    required String repoFullName,
+    required String commitSha,
+    bool showToast = true,
+  }) {
+    final entry = WriteActivityEntry(
+      action: action,
+      summary: summary,
+      repoFullName: repoFullName,
+      commitSha: commitSha,
+      timestamp: DateTime.now().toUtc(),
+    );
+    final next = [entry, ...state].take(maxEntries).toList(growable: false);
+    state = next;
+    _trySetPref(
+      ref,
+      'pref.write_activity_v1',
+      jsonEncode([for (final e in next) e.toJson()]),
+    );
+    if (showToast) {
+      ref
+          .read(toastQueueProvider.notifier)
+          .show(
+            summary,
+            tone: LumesteadToastTone.success,
+            actionLabel: 'View commit on GitHub',
+            onAction: () => launchUrl(
+              entry.commitUrl,
+              mode: LaunchMode.externalApplication,
+            ),
+          );
+    }
+  }
+}
+
+final writeActivityProvider =
+    NotifierProvider<WriteActivityNotifier, List<WriteActivityEntry>>(
+      WriteActivityNotifier.new,
+    );
+
 class ToastNotifier extends Notifier<List<LumesteadToastData>> {
   @override
   List<LumesteadToastData> build() => const [];
@@ -1482,6 +1692,8 @@ class ToastNotifier extends Notifier<List<LumesteadToastData>> {
     LumesteadToastTone tone = LumesteadToastTone.info,
     String? actionLabel,
     VoidCallback? onAction,
+    String? secondaryActionLabel,
+    VoidCallback? onSecondaryAction,
   }) {
     final toast = LumesteadToastData(
       id: '${DateTime.now().microsecondsSinceEpoch}',
@@ -1489,6 +1701,8 @@ class ToastNotifier extends Notifier<List<LumesteadToastData>> {
       tone: tone,
       actionLabel: actionLabel,
       onAction: onAction,
+      secondaryActionLabel: secondaryActionLabel,
+      onSecondaryAction: onSecondaryAction,
     );
     state = [...state.take(2), toast];
   }

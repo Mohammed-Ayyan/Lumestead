@@ -11,6 +11,9 @@ enum LumesteadErrorKind {
   revoked,
   permission,
   managementPermissionRequired,
+  managementPartialRepo,
+  managementPermissionNotAccepted,
+  testWritesOnlyBlocked,
   repoDeleted,
   archivedRepo,
   protectedBranch,
@@ -136,6 +139,34 @@ class LumesteadUserError {
           primaryFixLabel: 'Open Settings',
           technicalDetails: safeDetails,
         );
+      case LumesteadErrorKind.managementPartialRepo:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Editing app not allowed on this repository yet',
+          message: 'Lumestead Management is installed on some repositories, but does not have access to the selected photo repository yet. Add it on GitHub and click Check again.',
+          primaryFixLabel: 'Allow repositories on GitHub',
+          fixUrl: Uri.parse('https://github.com/apps/$slug/installations/new'),
+          secondaryFixLabel: 'Check again',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.managementPermissionNotAccepted:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Editing permissions need your approval on GitHub',
+          message: 'The Lumestead Management GitHub App is installed, but its repository Contents (write) permission was not accepted yet.',
+          primaryFixLabel: 'Review permissions on GitHub',
+          fixUrl: Uri.parse('https://github.com/settings/installations'),
+          secondaryFixLabel: 'Check again',
+          technicalDetails: safeDetails,
+        );
+      case LumesteadErrorKind.testWritesOnlyBlocked:
+        return LumesteadUserError(
+          kind: kind,
+          title: 'Blocked by development safety rail',
+          message: 'This dev build has LUMESTEAD_TEST_WRITES_ONLY=true enabled, so writes are only permitted on repositories named lumestead-test-*.',
+          primaryFixLabel: 'Switch to a test repository',
+          technicalDetails: safeDetails,
+        );
       case LumesteadErrorKind.archivedRepo:
         return LumesteadUserError(
           kind: kind,
@@ -234,6 +265,14 @@ class LumesteadUserError {
     if (lower.contains('missing github app client id')) {
       return fromKind(
         LumesteadErrorKind.missingClientId,
+        appSlug: appSlug,
+        details: raw,
+      );
+    }
+    if (lower.contains('lumestead_test_writes_only') ||
+        lower.contains('dev safety rail')) {
+      return fromKind(
+        LumesteadErrorKind.testWritesOnlyBlocked,
         appSlug: appSlug,
         details: raw,
       );

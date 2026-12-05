@@ -2,5 +2,7 @@
   "LUMESTEAD_APP_NAME": "Lumestead",
   "LUMESTEAD_BUNDLE_ID": "app.lumestead.client",
   "LUMESTEAD_GITHUB_CLIENT_ID": "Iv23licB4rNGaJFNujng",
-  "LUMESTEAD_GITHUB_APP_SLUG": "lumestead-read-only-0ebc"
+  "LUMESTEAD_GITHUB_APP_SLUG": "lumestead-read-only-0ebc",
+  "LUMESTEAD_MANAGEMENT_CLIENT_ID": "Iv23liW8M3dmOGcuRhuX",
+  "LUMESTEAD_MANAGEMENT_APP_SLUG": "lumestead-management-9346"
 }

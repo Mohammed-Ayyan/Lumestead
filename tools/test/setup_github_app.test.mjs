@@ -131,7 +131,13 @@ test('persistConvertedApp keeps web_auth free of management secrets and stores s
     const flutterJson = JSON.parse(fs.readFileSync(path.join(tmp, 'env', 'flutter.local.json'), 'utf8'));
     assert.equal(flutterJson.LUMESTEAD_GITHUB_CLIENT_ID, 'Iv23liReadOnlyClient');
     assert.equal(flutterJson.LUMESTEAD_MANAGEMENT_CLIENT_ID, 'Iv23liManagementClient');
+    assert.equal(flutterJson.LUMESTEAD_MANAGEMENT_APP_SLUG, 'lumestead-mgmt');
     assert.equal(JSON.stringify(flutterJson).includes('secret'), false);
+
+    const officialJson = JSON.parse(fs.readFileSync(path.join(tmp, 'env', 'flutter.official.json'), 'utf8'));
+    assert.equal(officialJson.LUMESTEAD_MANAGEMENT_CLIENT_ID, 'Iv23liManagementClient');
+    assert.equal(officialJson.LUMESTEAD_MANAGEMENT_APP_SLUG, 'lumestead-mgmt');
+    assert.equal(JSON.stringify(officialJson).includes('secret'), false);
 
     const envLocal = parseEnvFile(path.join(tmp, '.env.local'));
     assert.equal(envLocal.LUMESTEAD_MANAGEMENT_APP_SLUG, 'lumestead-mgmt');

@@ -100,6 +100,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final capabilities = ref.watch(storageProvider).capabilities;
     final authState = ref.watch(authControllerProvider);
     final isPublicDemo = ref.watch(publicDemoModeProvider);
+    final writeActivity = ref.watch(writeActivityProvider);
     const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
     final managementAuth = isHostedWeb
         ? const AuthState.unauthenticated()
@@ -226,6 +227,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
+              if (!isHostedWeb) ...[
+                _SettingsSection(
+                  title: 'Activity (last 20 changes)',
+                  children: [
+                    if (writeActivity.isEmpty)
+                      const _SettingsTile(
+                        title: 'No repository commits yet',
+                        subtitle: 'Uploads, renames, deletions, undo restores, favourites, and album edits appear here with direct GitHub commit links.',
+                      )
+                    else
+                      for (final entry in writeActivity)
+                        _SettingsTile(
+                          title: '${entry.action} · ${entry.summary}',
+                          subtitle:
+                              '${entry.repoFullName} · ${entry.shortSha} · ${entry.timestamp.toLocal().toString().substring(0, 16)}',
+                          trailing: LumesteadButton(
+                            label: 'View commit on GitHub',
+                            variant: LumesteadButtonVariant.secondary,
+                            leadingIcon: LumesteadIcons.publicGlobe,
+                            onPressed: () => launchUrl(
+                              entry.commitUrl,
+                              mode: LaunchMode.externalApplication,
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+                const SizedBox(height: LumesteadSpacing.lg),
+              ],
               _SettingsSection(
                 title: 'Connection Check',
                 children: [

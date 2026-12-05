@@ -76,6 +76,14 @@ class AppConfig {
     defaultValue: false,
   );
 
+  /// Dev safety rail (`--dart-define=LUMESTEAD_TEST_WRITES_ONLY=true`):
+  /// blocks writes to any repository not named `lumestead-test-*`.
+  /// Always `false` in official release builds.
+  static const bool testWritesOnly = bool.fromEnvironment(
+    'LUMESTEAD_TEST_WRITES_ONLY',
+    defaultValue: false,
+  );
+
   static const int maxUploadFileBytes = 100 * 1024 * 1024; // 100 MiB Git limit
   static const int warnUploadFileBytes = 50 * 1024 * 1024; // 50 MiB Git warning
   static const int massDeleteConfirmThreshold = 25;

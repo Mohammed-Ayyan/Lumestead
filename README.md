@@ -25,6 +25,7 @@ Lumestead is an open-source photo and video library app that lets you browse and
 
 - **For Everyday Users ([docs/user/](docs/user/)):**
   - [Getting Started](docs/user/GETTING_STARTED.md)
+  - [Editing Test Checklist](docs/user/EDITING_TEST_CHECKLIST.md)
   - [Frequently Asked Questions](docs/user/FAQ.md)
   - [Troubleshooting](docs/user/TROUBLESHOOTING.md)
 - **For Developers & Self-Hosters ([docs/dev/](docs/dev/)):**

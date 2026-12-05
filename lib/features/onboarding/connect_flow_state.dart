@@ -22,6 +22,7 @@ class ConnectFlowResolver {
     required bool hasCompletedOnboarding,
     bool userInitiatedSignIn = false,
     ConnectAppMode mode = ConnectAppMode.readOnly,
+    RepositoryDescriptor? targetRepo,
   }) {
     if (!auth.isAuthenticated) {
       if (mode == ConnectAppMode.management ||
@@ -36,7 +37,17 @@ class ConnectFlowResolver {
 
     if (inspection == null ||
         inspection.hasSuspendedOnly ||
+        inspection.hasUnacceptedWritePermission &&
+            inspection.repositories.isEmpty ||
         inspection.repositories.isEmpty) {
+      return ConnectStep.allowAccess;
+    }
+
+    if (mode == ConnectAppMode.management &&
+        targetRepo != null &&
+        !inspection.repositories.any(
+          (r) => r.fullName == targetRepo.fullName,
+        )) {
       return ConnectStep.allowAccess;
     }
 
@@ -54,6 +65,8 @@ class ConnectFlowResolver {
   static LumesteadUserError? evaluateInstallationError(
     InstallationInspection? inspection, {
     String? appSlug,
+    ConnectAppMode mode = ConnectAppMode.readOnly,
+    RepositoryDescriptor? targetRepo,
   }) {
     if (inspection == null) return null;
     if (inspection.hasSuspendedOnly) {
@@ -64,6 +77,16 @@ class ConnectFlowResolver {
             'Suspended installations: ${inspection.suspendedAccountLogins.join(', ')}',
       );
     }
+    if (mode == ConnectAppMode.management &&
+        inspection.hasUnacceptedWritePermission &&
+        inspection.repositories.isEmpty) {
+      return LumesteadUserError.fromKind(
+        LumesteadErrorKind.managementPermissionNotAccepted,
+        appSlug: appSlug,
+        details:
+            'Installations lacking Contents write permission: ${inspection.missingWritePermissionLogins.join(', ')}',
+      );
+    }
     if (inspection.hasSsoPartial && inspection.repositories.isEmpty) {
       return LumesteadUserError.fromKind(
         LumesteadErrorKind.samlSso,
@@ -72,10 +95,26 @@ class ConnectFlowResolver {
             'SAML SSO org IDs requiring authorization: ${inspection.ssoOrganizations.join(', ')}',
       );
     }
+    if (mode == ConnectAppMode.management &&
+        targetRepo != null &&
+        inspection.repositories.isNotEmpty &&
+        !inspection.repositories.any(
+          (r) => r.fullName == targetRepo.fullName,
+        )) {
+      return LumesteadUserError.fromKind(
+        LumesteadErrorKind.managementPartialRepo,
+        appSlug: appSlug,
+        details:
+            'Editing app installed for: ${inspection.repositories.map((e) => e.fullName).join(', ')} (missing ${targetRepo.fullName})',
+      );
+    }
     if (inspection.repositories.isEmpty) {
       return LumesteadUserError.fromKind(
         LumesteadErrorKind.noInstallations,
         appSlug: appSlug,
+        details: inspection.rawInstallationCount > 0
+            ? 'App installed (${inspection.rawInstallationCount}), but 0 repositories selected.'
+            : null,
       );
     }
     return null;

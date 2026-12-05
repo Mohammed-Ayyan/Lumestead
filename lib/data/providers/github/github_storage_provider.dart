@@ -66,6 +66,7 @@ class InstallationInspection {
     this.lastHttpStatus,
     this.suspendedAccountLogins = const [],
     this.ssoOrganizations = const [],
+    this.missingWritePermissionLogins = const [],
   }) : rawInstallationCount = rawInstallationCount ?? activeInstallationCount;
 
   final List<RepositoryDescriptor> repositories;
@@ -74,10 +75,13 @@ class InstallationInspection {
   final int? lastHttpStatus;
   final List<String> suspendedAccountLogins;
   final List<String> ssoOrganizations;
+  final List<String> missingWritePermissionLogins;
 
   bool get hasSuspendedOnly =>
       activeInstallationCount == 0 && suspendedAccountLogins.isNotEmpty;
   bool get hasSsoPartial => ssoOrganizations.isNotEmpty;
+  bool get hasUnacceptedWritePermission =>
+      missingWritePermissionLogins.isNotEmpty;
 }
 
 typedef InspectionTelemetry = ({
@@ -104,6 +108,7 @@ class GitHubStorageProvider implements StorageProvider {
     this.isPublicDemo = false,
     this.publicDemoRepoFullName = AppConfig.demoRepoFullName,
     this.publicDemoBranch = AppConfig.demoRepoBranch,
+    this.testWritesOnly = AppConfig.testWritesOnly,
     this.actorId = 'lumestead-client',
     this.rateLimitPolicy = const RateLimitPolicy(),
     this.localDb,
@@ -121,6 +126,7 @@ class GitHubStorageProvider implements StorageProvider {
   final bool isPublicDemo;
   final String publicDemoRepoFullName;
   final String publicDemoBranch;
+  final bool testWritesOnly;
   final String actorId;
   final RateLimitPolicy rateLimitPolicy;
   final LumesteadLocalDatabase? localDb;
@@ -136,6 +142,7 @@ class GitHubStorageProvider implements StorageProvider {
   final ValueNotifier<RateLimitStatus?> rateLimitNotifier = ValueNotifier(null);
   final ValueNotifier<InspectionTelemetry?> lastInspectionTelemetry =
       ValueNotifier(null);
+  String? lastCommitSha;
 
   bool get _useBroker =>
       !isPublicDemo &&
@@ -164,13 +171,16 @@ class GitHubStorageProvider implements StorageProvider {
 
   /// Inspects GitHub App installations (`active`, `suspended_at`, and
   /// `X-GitHub-SSO` partial results) and fetches accessible repositories.
-  Future<InstallationInspection> inspectInstallations() async {
+  Future<InstallationInspection> inspectInstallations({
+    bool requireWritePermission = false,
+  }) async {
     int? lastStatus;
     var rawInstallCount = 0;
     var activeCount = 0;
     final seenIds = <String>{};
     final repos = <RepositoryDescriptor>[];
     final suspendedLogins = <String>[];
+    final missingWriteLogins = <String>[];
     final ssoOrgs = <String>{};
 
     try {
@@ -217,6 +227,21 @@ class GitHubStorageProvider implements StorageProvider {
             (login != null && login.isNotEmpty) ? login : '#$instId',
           );
           continue;
+        }
+
+        if (requireWritePermission) {
+          final perms = inst['permissions'];
+          if (perms is Map<String, dynamic>) {
+            final contentsPerm = perms['contents'] as String?;
+            if (contentsPerm != null && contentsPerm != 'write') {
+              final acct = inst['account'] as Map<String, dynamic>?;
+              final login = acct?['login'] as String?;
+              missingWriteLogins.add(
+                (login != null && login.isNotEmpty) ? login : '#$instId',
+              );
+              continue;
+            }
+          }
         }
 
         activeCount++;
@@ -296,6 +321,7 @@ class GitHubStorageProvider implements StorageProvider {
         lastHttpStatus: lastStatus,
         suspendedAccountLogins: suspendedLogins,
         ssoOrganizations: ssoOrgs.toList(growable: false),
+        missingWritePermissionLogins: missingWriteLogins,
       );
     } on GitHubStorageException catch (e) {
       lastInspectionTelemetry.value = (
@@ -956,7 +982,7 @@ class GitHubStorageProvider implements StorageProvider {
     required MediaItem item,
     required bool isFavorite,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
@@ -1006,7 +1032,7 @@ class GitHubStorageProvider implements StorageProvider {
     String description = '',
     List<MediaItem> initialItems = const [],
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     final now = DateTime.now().toUtc();
     final albumId = 'alb-${now.microsecondsSinceEpoch}';
     final doc = AlbumDocument(
@@ -1058,7 +1084,7 @@ class GitHubStorageProvider implements StorageProvider {
     required String albumId,
     required List<MediaItem> items,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     final albumPath = '.lumestead/albums/$albumId.json';
     await _commitWithConflictRetry(
       repo: repo,
@@ -1109,7 +1135,7 @@ class GitHubStorageProvider implements StorageProvider {
     String? commitMessage,
     void Function(int completed, int total)? onProgress,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     if (entries.isEmpty) {
       return UploadCommitReceipt(
         commitSha: branch.headCommitSha,
@@ -1267,7 +1293,7 @@ class GitHubStorageProvider implements StorageProvider {
     required BranchDescriptor branch,
     required Map<MediaItem, String> destinationPathsByItem,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     if (destinationPathsByItem.isEmpty) return const [];
 
     final moves = <({MediaItem item, String newPath})>[];
@@ -1419,7 +1445,7 @@ class GitHubStorageProvider implements StorageProvider {
     required BranchDescriptor branch,
     required List<MediaItem> items,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     final commitResult = await _commitWithConflictRetry(
       repo: repo,
       branchName: branch.name,
@@ -1442,7 +1468,7 @@ class GitHubStorageProvider implements StorageProvider {
     required BranchDescriptor branch,
     required DeleteCommitReceipt receipt,
   }) async {
-    _assertWritable();
+    _assertWritable(repo);
     if (receipt.deletedItems.isEmpty) return;
     await _commitWithConflictRetry(
       repo: repo,
@@ -1595,6 +1621,7 @@ class GitHubStorageProvider implements StorageProvider {
       );
 
       if (patchResp.statusCode >= 200 && patchResp.statusCode < 300) {
+        lastCommitSha = newCommitSha;
         return (commitSha: newCommitSha, parentCommitSha: headSha);
       }
       if (patchResp.statusCode == 422 &&
@@ -1724,11 +1751,19 @@ class GitHubStorageProvider implements StorageProvider {
     throw GitHubStorageException(429, 'GitHub rate limit retries exhausted');
   }
 
-  void _assertWritable() {
+  void _assertWritable([RepositoryDescriptor? repo]) {
     if (readOnlyPreview) {
       throw GitHubStorageException(
         405,
         'Repository writes are disabled in read-only preview mode.',
+      );
+    }
+    if (testWritesOnly &&
+        repo != null &&
+        !repo.name.toLowerCase().startsWith('lumestead-test-')) {
+      throw GitHubStorageException(
+        403,
+        'Dev safety rail active (LUMESTEAD_TEST_WRITES_ONLY=true): writes are blocked for "${repo.fullName}" (only lumestead-test-* repositories may be edited).',
       );
     }
   }

@@ -140,7 +140,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final sortOrder = ref.watch(gallerySortOrderProvider);
     final activeFilter = ref.watch(mediaFilterProvider);
     final selectedIds = ref.watch(selectedMediaIdsProvider);
-    final canWrite = ref.watch(storageProvider).capabilities.canWrite;
+    final canWrite = ref.watch(isActiveRepoWritableProvider);
+    final isHostedWeb = ref.watch(hostedPreviewUiEnabledProvider);
 
     if (kDebugMode && simState != SimulatedLibraryState.normal) {
       return _buildSimulatedState(context, simState);
@@ -369,7 +370,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           subtitle: snapshot.isFromOfflineCache
                               ? '$photoCount photos · $videoCount videos · Offline cache'
                               : '$photoCount photos · $videoCount videos',
+                          repoName: snapshot.repository.name,
+                          isHostedWeb: isHostedWeb,
                           isReadOnly: !effectiveCanWrite,
+                          onEnableEditing: isHostedWeb
+                              ? null
+                              : () => context.go('/enable-editing'),
                           layoutMode: layoutMode,
                           sortOrder: sortOrder,
                           canUpload: effectiveCanWrite,
@@ -919,12 +925,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       .read(libraryControllerProvider.notifier)
                       .addItemsToAlbum(album.id, targets);
                   ref.read(selectedMediaIdsProvider.notifier).clear();
-                  ref
-                      .read(toastQueueProvider.notifier)
-                      .show(
-                        'Added to "${album.name}"',
-                        tone: LumesteadToastTone.success,
-                      );
+                  if (ref.read(storageProvider) is! GitHubStorageProvider) {
+                    ref
+                        .read(toastQueueProvider.notifier)
+                        .show(
+                          'Added to "${album.name}"',
+                          tone: LumesteadToastTone.success,
+                        );
+                  }
                 },
               ),
             ),
@@ -1024,11 +1032,14 @@ class _HeaderRow extends StatelessWidget {
   const _HeaderRow({
     required this.heading,
     required this.subtitle,
+    required this.repoName,
+    required this.isHostedWeb,
     required this.isReadOnly,
     required this.layoutMode,
     required this.sortOrder,
     required this.onToggleLayout,
     required this.onSortChanged,
+    this.onEnableEditing,
     this.canUpload = false,
     this.pendingUploads = 0,
     this.onUploadPressed,
@@ -1036,11 +1047,14 @@ class _HeaderRow extends StatelessWidget {
 
   final String heading;
   final String subtitle;
+  final String repoName;
+  final bool isHostedWeb;
   final bool isReadOnly;
   final GalleryLayoutMode layoutMode;
   final GallerySortOrder sortOrder;
   final VoidCallback onToggleLayout;
   final ValueChanged<GallerySortOrder> onSortChanged;
+  final VoidCallback? onEnableEditing;
   final bool canUpload;
   final int pendingUploads;
   final VoidCallback? onUploadPressed;
@@ -1048,6 +1062,73 @@ class _HeaderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    final statusBadge = isHostedWeb
+        ? Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LumesteadSpacing.xs,
+              vertical: 2,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: LumesteadRadius.pillAll,
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Text(
+              '$repoName · Read-only preview',
+              style: theme.typography.micro.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          )
+        : !isReadOnly
+        ? Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LumesteadSpacing.xs,
+              vertical: 2,
+            ),
+            decoration: BoxDecoration(
+              color: colors.accentPrimarySubtle,
+              borderRadius: LumesteadRadius.pillAll,
+            ),
+            child: Text(
+              '$repoName · Editing ON',
+              style: theme.typography.micro.copyWith(
+                color: colors.accentPrimary,
+              ),
+            ),
+          )
+        : Semantics(
+            button: true,
+            label: 'Tap to enable editing for $repoName',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onEnableEditing,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                child: Center(
+                  widthFactor: 1,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LumesteadSpacing.xs,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceRaised,
+                      borderRadius: LumesteadRadius.pillAll,
+                      border: Border.all(color: colors.hairline),
+                    ),
+                    child: Text(
+                      '$repoName · Read-only · Tap to enable editing',
+                      style: theme.typography.micro.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1058,11 +1139,14 @@ class _HeaderRow extends StatelessWidget {
           style: theme.typography.headlineLarge,
         ),
         const SizedBox(height: 1),
-        Text(
-          isReadOnly ? '$subtitle · Read-only' : subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.typography.caption,
+        Wrap(
+          spacing: LumesteadSpacing.xs,
+          runSpacing: LumesteadSpacing.xxs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(subtitle, style: theme.typography.caption),
+            statusBadge,
+          ],
         ),
       ],
     );

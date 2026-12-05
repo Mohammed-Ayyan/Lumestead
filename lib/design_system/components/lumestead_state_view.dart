@@ -136,6 +136,8 @@ class LumesteadToastData {
     this.tone = LumesteadToastTone.info,
     this.actionLabel,
     this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   final String id;
@@ -143,6 +145,8 @@ class LumesteadToastData {
   final LumesteadToastTone tone;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 }
 
 /// Non-intrusive toast notification banner.
@@ -213,6 +217,25 @@ class LumesteadToastBanner extends StatelessWidget {
                       toast.actionLabel!,
                       style: theme.typography.labelMedium.copyWith(
                         color: accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (toast.secondaryActionLabel != null &&
+                  toast.onSecondaryAction != null) ...[
+                const SizedBox(width: LumesteadSpacing.xs),
+                GestureDetector(
+                  onTap: toast.onSecondaryAction,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LumesteadSpacing.xs,
+                      vertical: LumesteadSpacing.xxs,
+                    ),
+                    child: Text(
+                      toast.secondaryActionLabel!,
+                      style: theme.typography.labelMedium.copyWith(
+                        color: colors.textSecondary,
                       ),
                     ),
                   ),

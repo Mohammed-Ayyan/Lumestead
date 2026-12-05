@@ -23,7 +23,7 @@ class AlbumsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = LumesteadTheme.of(context);
     final libraryAsync = ref.watch(libraryControllerProvider);
-    final canWrite = ref.watch(storageProvider).capabilities.canWrite;
+    final canWrite = ref.watch(isActiveRepoWritableProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return libraryAsync.when(
@@ -237,12 +237,14 @@ class AlbumsScreen extends ConsumerWidget {
             await ref
                 .read(libraryControllerProvider.notifier)
                 .createAlbum(trimmed, description: descCtrl.text.trim());
-            ref
-                .read(toastQueueProvider.notifier)
-                .show(
-                  'Created album "$trimmed"',
-                  tone: LumesteadToastTone.success,
-                );
+            if (ref.read(storageProvider).capabilities.providerId != 'github') {
+              ref
+                  .read(toastQueueProvider.notifier)
+                  .show(
+                    'Created album "$trimmed"',
+                    tone: LumesteadToastTone.success,
+                  );
+            }
           },
         ),
       ],
@@ -273,7 +275,7 @@ class AlbumDetailScreen extends ConsumerWidget {
     }
 
     final members = resolveAlbumItems(album, snapshot.items);
-    final canWrite = ref.watch(storageProvider).capabilities.canWrite;
+    final canWrite = ref.watch(isActiveRepoWritableProvider);
     final pad = theme.isCompact ? LumesteadSpacing.md : LumesteadSpacing.lg;
 
     return CustomScrollView(

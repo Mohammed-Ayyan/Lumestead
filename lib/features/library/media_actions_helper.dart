@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
@@ -137,12 +138,14 @@ class MediaActionsHelper {
                   .read(libraryControllerProvider.notifier)
                   .renameItem(item, nextName);
               ref.read(selectedMediaIdsProvider.notifier).clear();
-              ref
-                  .read(toastQueueProvider.notifier)
-                  .show(
-                    'Renamed to ${updated?.fileName ?? nextName}',
-                    tone: LumesteadToastTone.success,
-                  );
+              if (ref.read(storageProvider) is! GitHubStorageProvider) {
+                ref
+                    .read(toastQueueProvider.notifier)
+                    .show(
+                      'Renamed to ${updated?.fileName ?? nextName}',
+                      tone: LumesteadToastTone.success,
+                    );
+              }
             } catch (e) {
               final err = LumesteadUserError.fromException(
                 e,
@@ -232,12 +235,14 @@ class MediaActionsHelper {
                   .read(libraryControllerProvider.notifier)
                   .moveItems(destMap);
               ref.read(selectedMediaIdsProvider.notifier).clear();
-              ref
-                  .read(toastQueueProvider.notifier)
-                  .show(
-                    'Moved ${destMap.length} item(s) to ${cleanDir.isEmpty ? 'repository root' : cleanDir}',
-                    tone: LumesteadToastTone.success,
-                  );
+              if (ref.read(storageProvider) is! GitHubStorageProvider) {
+                ref
+                    .read(toastQueueProvider.notifier)
+                    .show(
+                      'Moved ${destMap.length} item(s) to ${cleanDir.isEmpty ? 'repository root' : cleanDir}',
+                      tone: LumesteadToastTone.success,
+                    );
+              }
             } catch (e) {
               final err = LumesteadUserError.fromException(
                 e,
@@ -338,11 +343,26 @@ class MediaActionsHelper {
                           Navigator.of(context).pop();
                           final ids = targets.map((e) => e.id).toSet();
                           try {
+                            final repoFullName =
+                                ref
+                                    .read(libraryControllerProvider)
+                                    .value
+                                    ?.repository
+                                    .fullName ??
+                                '';
                             final receipt = await ref
                                 .read(libraryControllerProvider.notifier)
                                 .deleteByIds(ids);
                             ref.read(selectedMediaIdsProvider.notifier).clear();
                             onDeleted?.call();
+                            final deleteCommitUrl =
+                                receipt != null &&
+                                    receipt.commitSha.isNotEmpty &&
+                                    repoFullName.isNotEmpty
+                                ? Uri.parse(
+                                    'https://github.com/$repoFullName/commit/${receipt.commitSha}',
+                                  )
+                                : null;
                             ref
                                 .read(toastQueueProvider.notifier)
                                 .show(
@@ -359,15 +379,18 @@ class MediaActionsHelper {
                                                       .notifier,
                                                 )
                                                 .undoDelete(receipt);
-                                            ref
-                                                .read(
-                                                  toastQueueProvider.notifier,
-                                                )
-                                                .show(
-                                                  'Restored ${receipt.deletedItems.length} item(s) in a new commit',
-                                                  tone: LumesteadToastTone
-                                                      .success,
-                                                );
+                                            if (ref.read(storageProvider)
+                                                is! GitHubStorageProvider) {
+                                              ref
+                                                  .read(
+                                                    toastQueueProvider.notifier,
+                                                  )
+                                                  .show(
+                                                    'Restored ${receipt.deletedItems.length} item(s) in a new commit',
+                                                    tone: LumesteadToastTone
+                                                        .success,
+                                                  );
+                                            }
                                           } catch (e) {
                                             final err =
                                                 LumesteadUserError.fromException(
@@ -388,6 +411,15 @@ class MediaActionsHelper {
                                                 );
                                           }
                                         },
+                                  secondaryActionLabel: deleteCommitUrl != null
+                                      ? 'View commit on GitHub'
+                                      : null,
+                                  onSecondaryAction: deleteCommitUrl != null
+                                      ? () => launchUrl(
+                                          deleteCommitUrl,
+                                          mode: LaunchMode.externalApplication,
+                                        )
+                                      : null,
                                 );
                           } catch (e) {
                             final err = LumesteadUserError.fromException(

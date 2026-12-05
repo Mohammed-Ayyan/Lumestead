@@ -559,6 +559,18 @@ class UploadQueueController extends Notifier<UploadQueueState> {
             );
           }
           state = state.copyWith(lastCommitSha: receipt.commitSha);
+          if (storage.capabilities.providerId == 'github') {
+            ref
+                .read(writeActivityProvider.notifier)
+                .recordCommit(
+                  action: 'Upload',
+                  summary: readyIds.length == 1
+                      ? 'Uploaded ${preparedEntries[readyIds.first]!.entry.targetPath.split('/').last}'
+                      : 'Uploaded ${readyIds.length} files',
+                  repoFullName: repo.fullName,
+                  commitSha: receipt.commitSha,
+                );
+          }
         } on GitHubAuthRequiredException {
           for (final id in readyIds) {
             _updateAndPersist(

@@ -295,6 +295,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       hasCompletedOnboarding: onboarded,
       userInitiatedSignIn: _userInitiatedSignIn,
       mode: widget.mode,
+      targetRepo: _isManagement ? activeRepo : null,
     );
     return resolved;
   }
@@ -327,8 +328,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ? ref.watch(hostedBudgetProvider)
         : null;
 
+    final mgmtTargetReady =
+        !_isManagement ||
+        activeRepo == null ||
+        (inspection?.repositories.any(
+              (r) => r.fullName == activeRepo.fullName,
+            ) ??
+            false);
     if (inspection != null &&
         inspection.repositories.isNotEmpty &&
+        mgmtTargetReady &&
         _waitingForGithubInstall) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _stopInstallPolling(),
@@ -473,6 +482,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       ConnectStep.allowAccess => _AllowAccessStepView(
                         inspectionAsync: inspectionAsync,
+                        mode: widget.mode,
+                        targetRepo: _isManagement ? activeRepo : null,
                         appSlug: appSlug,
                         accountLogin: authState.accountLogin,
                         storage: ref.watch(storageProvider),
@@ -994,6 +1005,8 @@ class _SignInStepView extends StatelessWidget {
 class _AllowAccessStepView extends StatelessWidget {
   const _AllowAccessStepView({
     required this.inspectionAsync,
+    required this.mode,
+    this.targetRepo,
     required this.appSlug,
     required this.accountLogin,
     required this.storage,
@@ -1008,6 +1021,8 @@ class _AllowAccessStepView extends StatelessWidget {
   });
 
   final AsyncValue<InstallationInspection> inspectionAsync;
+  final ConnectAppMode mode;
+  final RepositoryDescriptor? targetRepo;
   final String appSlug;
   final String? accountLogin;
   final StorageProvider storage;
@@ -1062,7 +1077,10 @@ class _AllowAccessStepView extends StatelessWidget {
 
     Widget buildDetailsCard() {
       if (!showDetails) return const SizedBox.shrink();
-      final telemetry = storage is GitHubStorageProvider
+      final err = inspectionAsync.error;
+      final useStorageTelemetry =
+          mode == ConnectAppMode.readOnly && storage is GitHubStorageProvider;
+      final telemetry = useStorageTelemetry
           ? (storage as GitHubStorageProvider).lastInspectionTelemetry.value
           : null;
       final installationsCount =
@@ -1074,7 +1092,9 @@ class _AllowAccessStepView extends StatelessWidget {
           previousOrCurrent?.repositories.length ??
           0;
       final statusCode =
-          telemetry?.statusCode ?? previousOrCurrent?.lastHttpStatus;
+          telemetry?.statusCode ??
+          previousOrCurrent?.lastHttpStatus ??
+          (err is GitHubStorageException ? err.statusCode : null);
       final statusLabel = statusCode != null
           ? '$statusCode'
           : (isRefreshing ? 'Checking…' : '—');
@@ -1155,6 +1175,8 @@ class _AllowAccessStepView extends StatelessWidget {
       final installErr = ConnectFlowResolver.evaluateInstallationError(
         previousOrCurrent,
         appSlug: appSlug,
+        mode: mode,
+        targetRepo: targetRepo,
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
