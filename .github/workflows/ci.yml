@@ -45,7 +45,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json
-      - run: flutter build web --no-wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json
+      - run: flutter build web --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json
 
   build-windows:
     needs: analyze-and-test

@@ -34,3 +34,7 @@
 7. **iOS macOS Build, Signing & Simulator/Device Smoke Verification**
    - Push branch `phase-4` / open PR so GitHub Actions `build-ios-unsigned` (`macos-latest`) runs `flutter build ios --no-codesign`, or run `flutter build ios --no-codesign --dart-define-from-file=env/flutter.official.json` on a Mac with Xcode.
    - Assign Apple Developer Team ID & provisioning profiles in Xcode to produce a signed IPA and verify on iPhone/iPad simulator & physical hardware (Keychain accessibility policy, PHPicker, native HEIC/HEVC).
+
+8. **Hosted Web Read-Only Preview Deployment & TLS Hosting Secrets**
+   - Provision hosting account / VPS behind HTTPS (`Rule A8`), supply `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_COOKIE_SECRET`, and `ALLOWED_WEB_ORIGIN` via host secret manager, and deploy `deploy/docker-compose.yml` (`deploy/web/Dockerfile` + `deploy/web/nginx.conf`) following `docs/dev/DEPLOY_WEB.md`.
+   - Verify browser sign-in flow against the hosted Read-Only GitHub App and `navigator.storage.persist()` durability cleanly.

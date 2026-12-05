@@ -104,3 +104,17 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
   - `actionlint.exe .github/workflows/ci.yml`: exit `0` (0 workflow errors).
 - **Blocked / Human:** iOS compilation requires macOS/Xcode (`Configured, not built` until CI `build-ios-unsigned` runs on push; Apple Developer signing in `HUMAN_TODO.md` #7).
 - **Next:** Milestone P4-4 — Web WASM + JS fallback runtime verification, `web_auth` security headers & live proxy tests, and deployment containers.
+
+### Milestone P4-4 — Web WASM & JS Fallback Verification, `web_auth` Security Headers & Deployment Containers (2026-12-05T09:25:00+05:30)
+- **Done:**
+  - Updated `web/index.html` (`title: Lumestead`, viewport meta, description) & `web/manifest.json` (`name: Lumestead`).
+  - Hardened `services/web_auth/src/server.mjs` (`Referrer-Policy: no-referrer`, `Strict-Transport-Security`, `Permissions-Policy`, `Cache-Control: private, no-store` on `/api/media/*`, cross-platform `pathToFileURL` CLI entry) and expanded `services/web_auth/test/security.test.mjs` to assert all response security headers.
+  - Added `deploy/web/Dockerfile`, `deploy/web/nginx.conf` (CSP, HSTS, COOP/COEP, `application/wasm`, `/auth`/`/api`/`/healthz` reverse proxy), `deploy/docker-compose.yml`, and `docs/dev/DEPLOY_WEB.md`.
+  - Created `tools/verify_web_targets.mjs` (pure Node 22 + live `createPreviewServer` + headless Chrome & Microsoft Edge CDP verification).
+- **Verified:**
+  - `node --test services/web_auth/test/security.test.mjs`: `4/4` passed.
+  - Built BOTH `flutter build web --wasm --dart-define=LUMESTEAD_HOSTED_PREVIEW=true --dart-define-from-file=env/flutter.official.json` AND `flutter build web` (JS fallback); bundle hygiene scans confirmed `0` secret patterns and `0` `/enable-editing` write routes.
+  - `node tools/verify_web_targets.mjs wasm` & `node tools/verify_web_targets.mjs js`: verified Chrome (`chrome.exe`) AND Microsoft Edge (`msedge.exe`) mounted `flutter-view` cleanly with `0` uncaught JS exceptions, `IndexedDB` persisted across reload, `web_auth` security headers + `POST` HTTP `405` enforced live, and captured real browser CDP screenshots (`docs/development/evidence/web/web_{wasm,js}_{chrome,edge}.png`).
+  - Verified `actionlint` clean on updated `.github/workflows/ci.yml`.
+- **Blocked / Human:** Live deployment account & `GITHUB_CLIENT_SECRET` (`HUMAN_TODO.md` #8).
+- **Next:** Milestone P4-5 — Cross-platform media compatibility matrix, accessibility/quality audit, documentation suite (`PLATFORM_MATRIX.md`, `STATUS.md`, `BUILD_*.md`, `GETTING_STARTED.md`), `MORNING_REPORT.md`, and final checks.

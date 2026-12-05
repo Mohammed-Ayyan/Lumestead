@@ -1,11 +1,11 @@
 {
-    "name": "lumestead",
-    "short_name": "lumestead",
+    "name": "Lumestead",
+    "short_name": "Lumestead",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#17191B",
     "theme_color": "#17191B",
-    "description": "A new Flutter project.",
+    "description": "Lumestead — Your memories. Your storage. Your rules.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

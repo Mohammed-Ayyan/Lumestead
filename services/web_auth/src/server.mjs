@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { pathToFileURL } from 'node:url';
 
 const ALLOWED_UPSTREAM_HOSTS = new Set([
   'api.github.com',
@@ -53,9 +54,11 @@ export function buildSecurityHeaders(allowedOrigin) {
     'Vary': 'Origin',
     'Content-Security-Policy':
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -351,7 +354,7 @@ export function createPreviewServer({
       }
       res.writeHead(upstream.status, {
         'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': 'private, no-store',
       });
       res.end(buf);
       return;
@@ -369,7 +372,7 @@ export function createPreviewServer({
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('server.mjs')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 8787);
   const server = createPreviewServer();
   server.listen(port, () => {

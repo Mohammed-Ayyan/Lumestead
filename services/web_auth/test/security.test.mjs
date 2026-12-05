@@ -92,11 +92,17 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
     assert.equal(setCookie.includes('ghu_'), false);
     assert.equal((goodCb.headers.get('location') || '').includes('ghu_'), false);
 
-    // 4. Session check never leaks token
+    // 4. Session check never leaks token and sends strict security headers
     const sessionResp = await fetch(`${base}/auth/session`, {
       headers: { Cookie: setCookie.split(';')[0] },
     });
     assert.equal(sessionResp.status, 200);
+    assert.equal(sessionResp.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(sessionResp.headers.get('x-frame-options'), 'DENY');
+    assert.equal(sessionResp.headers.get('referrer-policy'), 'no-referrer');
+    assert.ok((sessionResp.headers.get('content-security-policy') || '').includes("frame-ancestors 'none'"));
+    assert.ok((sessionResp.headers.get('strict-transport-security') || '').includes('max-age='));
+    assert.equal(sessionResp.headers.get('cache-control'), 'no-store');
     const sessionText = await sessionResp.text();
     assert.equal(sessionText.includes('ghu_'), false);
     assert.deepEqual(JSON.parse(sessionText), { authenticated: true, mode: 'read_only_preview' });
