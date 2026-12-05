@@ -1,28 +1,32 @@
-# Lumestead — Platform Matrix (`PLATFORM_MATRIX.md`)
+# Lumestead — Platform & Compatibility Matrix (`PLATFORM_MATRIX.md`)
 
-Last verified: **2026-12-04** | Target SDK: **Flutter 3.50.1 / Dart 3.14.0**
+Last verified: **2026-12-05** | Target SDK: **Flutter 3.50.1 / Dart 3.14.0** (`phase-4` branch)
 
-## Phase 0 Spike Verification Status
+## 1. Platform Verification Summary
 
-| Spike | Status | Result / Notes |
-| --- | --- | --- |
-| **Tree scan + Git blob SHA-1 dedup (5,000 files)** | **Verified (spike)** | `dart run spikes/tree_scan_5k_spike.dart`: 5,000 entries hashed in `33 ms`, scanned/indexed in `5 ms`, 500-item duplicate lookup in `1 ms` (`500/500` matched). |
-| **Device-flow login** | **researched, unverified** | GitHub App Device Flow endpoints (`8h` user token, `6mo` rotating refresh) documented in `ADR-002`; awaits human GitHub App Client ID (A8). |
-| **Drift on web (SQLite WASM)** | **researched, unverified** | `drift_flutter ^0.3.0` + `sqlite3.wasm` + `drift_worker.js` documented; not yet executed in browser. |
-| **Video playback (`media_kit`)** | **researched, unverified** | `media_kit ^1.2.6` / `ADR-005` researched on pub.dev; not yet compiled or exercised on targets. |
-| **HEIC / HEIF decoding** | **researched, unverified** | `heic_to_png_jpg` / `heic_native` researched on pub.dev; not yet exercised on targets. |
+| Platform | Verification Status | Local / Key Storage | Window / Adaptive UX | Build & Runtime Evidence |
+| --- | --- | --- | --- | --- |
+| **Windows 10/11 (x64)** | **Verified** | Windows Credential Manager (`cmdkey` two-process test) + Drift SQLite in `%APPDATA%\Lumestead Contributors\Lumestead\lumestead_index.sqlite` (outside OneDrive) | Enforced min window `900×600` DPI-scaled (`WM_GETMINMAXINFO` + `WM_WINDOWPOSCHANGING`), keyboard shortcuts, context menus, `DropTarget` | `lumestead.exe` Release + `Lumestead-Setup-x64.exe` Inno Setup 6.7.3 verified install/uninstall; `--profile` 20k scroll `p95=14.29ms`, `rss_mb=515.2`; real Win32 screenshots `900×600`, `1280×800`, `1440×900` dark & light |
+| **Android (API 24+)** | **Verified (Emulator)** | Android Keystore / `EncryptedSharedPreferences` + Drift SQLite (`/data/user/0/app.lumestead.client/files/lumestead_index.sqlite`), `allowBackup="false"`, excluded from backup XML | Edge-to-edge API 35, Photo Picker/SAF without `READ_MEDIA_*`, portrait + landscape rotation, predictive back (`enableOnBackInvokedCallback`) | `app-release.apk` (102.7 MB R8 minified) + `app-release.aab` (79.1 MB); `aapt2` manifest audited; Android 35 (`lumestead_api35` WHPX emulator) booted, screencaps captured, `android_runtime_test.dart` passed |
+| **Hosted Web (Preview)** | **Verified (Read-Only)** | Server-side encrypted `HttpOnly; Secure; SameSite=Lax` cookie (`services/web_auth`); Drift Web WASM `sqlite3.wasm` + `drift_worker.js` via IndexedDB | Read-only isolation enforced (`LUMESTEAD_HOSTED_PREVIEW=true`, 0 write routes), strict CSP/HSTS/Referrer-Policy headers | `flutter build web --wasm` AND JS fallback verified in headless Chrome & Edge via CDP (`0` JS exceptions, IndexedDB reload persistence, `POST /api/github/*` `405`), screenshots in `docs/development/evidence/web/` |
+| **iOS (15.0+)** | **Configured, not built** | iOS Keychain (`KeychainAccessibility.first_unlock_this_device`) + Drift SQLite | Safe areas, adaptive tablet/mobile layout, `NSPhotoLibraryUsageDescription` | Hardened `Info.plist`, `PrivacyInfo.xcprivacy`, `Podfile` (`iOS 15.0`), `LaunchScreen.storyboard`; `ci.yml` (`build-ios-unsigned` on `macos-latest`) linted clean with `actionlint 1.7.12`. Awaits macOS/CI push (`HUMAN_TODO.md` #7) |
 
-## Target Capabilities & Fallbacks
+## 2. Media Format & Codec Compatibility Matrix
 
-| Capability | Windows 10/11 | Android (API 24+) | iOS (iOS 14+) | Hosted Web (Read-Only Preview) | Status |
+| Format / Codec | Windows 10/11 | Android (API 24+) | iOS (15.0+) | Web Preview | Fallback Behaviour |
 | --- | --- | --- | --- | --- | --- |
-| **App Mode** | Full Read/Write | Full Read/Write | Full Read/Write | **Read-Only Preview** | Phase 1 UI active |
-| **Authentication** | GitHub App Device Flow / BYO Client ID | GitHub App Device Flow / BYO Client ID | GitHub App Device Flow / BYO Client ID | Server-side Auth Code + PKCE + HTTP-only cookie | `researched, unverified` (live) |
-| **Token Storage** | Windows Credential Manager (`flutter_secure_storage` v11) | Android Keystore (`minSdk 24`) | iOS Keychain | Server-side encrypted session cookie | `researched, unverified` |
-| **Local Index (SQLite)** | Drift native FFI | Drift native FFI | Drift native FFI | Drift Web WASM (`sqlite3.wasm` + `drift_worker.js`) | `researched, unverified` |
-| **JPEG / PNG / WebP / GIF** | Native Flutter engine codecs | Native Flutter engine codecs | Native Flutter engine codecs | Browser Canvas / Skwasm / CanvasKit | **Verified** in Phase 1 demo |
-| **HEIC / HEIF** | `heic_native` / `heic_to_png_jpg` adapter | `BitmapFactory` (API 28+) + fallback | Native `ImageIO` | `libheif-js` WASM / server proxy fallback | `researched, unverified` |
-| **EXIF Extraction** | Pure Dart `exif` | Pure Dart `exif` | Pure Dart `exif` | Pure Dart `exif` / proxy metadata | `researched, unverified` |
-| **Video Playback** | `media_kit` (`libmpv`) | `media_kit` (`libmpv`) | `media_kit` (`libmpv`) | Browser `<video>` + codec capability fallback | `researched, unverified` |
-| **File Pick / Drag-Drop** | `file_picker` + `desktop_drop` | `file_picker` / photo picker | `file_picker` / PHPicker | Disabled (read-only preview) | `researched, unverified` |
-| **Build Verification** | Blocked locally (VS C++ workload absent); CI configured | Android SDK 36.0.0 ready; APK unbuilt | Unsigned CI (`macos-latest`) only | `flutter build web --wasm` verified | Web WASM built |
+| **JPEG** | **Verified** (`image` + engine + lossless EXIF GPS strip) | **Verified** (`image` + engine) | Implemented (native engine) | **Verified** (CanvasKit / Skwasm) | Always displays inline + lossless EXIF strip on native upload |
+| **PNG** | **Verified** (`PureDartMediaDecoder` + engine) | Implemented | Implemented | Verified | Inline preview + thumbnail generation |
+| **WebP** | **Verified** (`PureDartMediaDecoder` container probe + engine) | Implemented | Implemented | Verified | Inline preview |
+| **GIF** | **Verified** (`PureDartMediaDecoder` + engine) | Implemented | Implemented | Verified | Inline preview |
+| **HEIC / HEIF** | **Verified graceful degradation** (`PureDartMediaDecoder` detects `ftypheic`/`mif1`, reports OS-codec message) | OS codec on API 28+ + fallback notice | Native `ImageIO` (configured) | Unsupported inline -> actionable fallback message + Download original | Never freezes or crashes; shows explicit fallback notice (`codec_compatibility_test.dart`) |
+| **H.264 / MP4** | `media_kit` (`libmpv`) | `media_kit` (`libmpv`) | `media_kit` (`libmpv`) | HTML5 `<video>` (hardware/browser dependent) | Unsupported/headless state shows codec card + **Download original** |
+| **HEVC (H.265)** | `media_kit` (`libmpv`, device codecs) | `media_kit` (MediaCodec hardware) | `media_kit` / AVFoundation | Browser dependent (often unsupported) | Shows actionable unsupported codec card + **Download original** |
+| **VP9** | `media_kit` (`libmpv`) | `media_kit` (API 24+ MediaCodec) | `media_kit` (software/libmpv) | Chrome / Edge native | Shows actionable unsupported codec card + **Download original** |
+| **AV1** | `media_kit` (`libmpv` / `dav1d`) | Android 10+ hardware / `dav1d` | Software `libmpv` / iOS 17+ hardware | Modern Chrome / Edge native | Shows actionable unsupported codec card + **Download original** |
+
+## 3. Adaptive Layout & Accessibility Verification
+
+- Tested real Flutter viewports at `390×844` (mobile), `768×1024` (tablet), `900×600` (minimum Windows), `1280×800`, and `1440×900` (desktop dark & light), plus Android 35 emulator portrait & landscape.
+- Verified `200%` text scaling (`TextScaler.linear(2.0)` clamped smoothly) with `disableAnimations: true` across `390×844`, `768×1024`, and `1280×800` (`phase4_accessibility_scale_test.dart`: `androidTapTargetGuideline` & `labeledTapTargetGuideline` passing, zero overflow).
+- Confirmed zero `Platform.isX` calls inside `lib/`.

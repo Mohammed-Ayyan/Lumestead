@@ -35,3 +35,8 @@ By default Lumestead connects with **read-only** permission so browsing cannot t
 - **Search syntax:** Search filenames, folders, camera models, lenses, albums, and dates—e.g. `kyoto camera:fuji lens:35mm year:2026 fav:yes after:2026-01-01`.
 - **Mass-delete & Undo:** Large deletions require typing `DELETE` before committing, and deleting shows an **Undo** action that restores deleted files in a new forward commit without rewriting Git history.
 - **Disconnect anytime:** Revoke app access at [github.com/settings/installations](https://github.com/settings/installations) or clear local cache in **Settings → Disconnect**.
+
+## Uninstalling on Windows (Your Library Index & Credentials)
+
+- Uninstalling Lumestead removes the application binaries while **preserving** your local metadata index in `%APPDATA%\Lumestead Contributors\Lumestead\lumestead_index.sqlite` so reinstalling does not require re-indexing from scratch.
+- To remove all local traces before or after uninstalling: click **Settings → Disconnect** inside Lumestead (clears your Windows Credential Manager session and deletes cached database tables), or delete `%APPDATA%\Lumestead Contributors\Lumestead\`. Your photos inside GitHub repositories remain completely untouched.

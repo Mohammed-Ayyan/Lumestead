@@ -118,3 +118,12 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
   - Verified `actionlint` clean on updated `.github/workflows/ci.yml`.
 - **Blocked / Human:** Live deployment account & `GITHUB_CLIENT_SECRET` (`HUMAN_TODO.md` #8).
 - **Next:** Milestone P4-5 — Cross-platform media compatibility matrix, accessibility/quality audit, documentation suite (`PLATFORM_MATRIX.md`, `STATUS.md`, `BUILD_*.md`, `GETTING_STARTED.md`), `MORNING_REPORT.md`, and final checks.
+
+### Milestone P4-5 — Compatibility Matrix, Accessibility Scale Audit, Documentation Suite & Morning Report (2026-12-05T09:30:00+05:30)
+- **Done:**
+  - Added `test/platform/codec_compatibility_test.dart` (JPEG/PNG/WebP/GIF/HEIC/corrupt probe & unsupported video codec fallback card) and `test/widget/phase4_accessibility_scale_test.dart` (`200%` text scaling + reduced motion across compact/medium/desktop with tap-target guidelines).
+  - Updated `docs/architecture/PLATFORM_MATRIX.md`, `docs/development/STATUS.md`, `docs/user/GETTING_STARTED.md` (Windows uninstall cache preservation), and authored `docs/dev/BUILD_WINDOWS.md`, `BUILD_ANDROID.md`, `BUILD_IOS.md`, `BUILD_WEB.md`, and `docs/development/MORNING_REPORT.md`.
+- **Verified:**
+  - Confirmed `0` `Platform.isX` calls in `lib/`.
+  - Ran `dart format` cleanly and `.\tools\bootstrap.ps1 check` (secret scan clean across history, formatting clean, `flutter analyze --fatal-infos` 0 issues, full `flutter test`, Node setup & web_auth security tests).
+- **Next:** Human owner reviews `docs/development/MORNING_REPORT.md`, `docs/development/HUMAN_TODO.md`, generated brand icons in `assets/branding/`, and decides merge / release steps.
