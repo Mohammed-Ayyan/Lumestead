@@ -24,7 +24,7 @@ lumestead/
 ├── pubspec.yaml
 ├── assets/
 │   ├── fonts/                       # Bundled Inter + Fraunces (no runtime font fetch)
-│   └── demo/                        # CC0 / Public-domain demo library + LICENSES.md
+│   └── branding/                    # App icons and vector mark (no bundled demo media)
 ├── docs/
 │   ├── architecture/
 │   │   ├── ARCHITECTURE.md
@@ -59,7 +59,6 @@ lumestead/
 │   │   ├── local/                   # Drift SQLite schema, DAOs, web WASM opener
 │   │   └── providers/
 │   │       ├── storage_provider.dart     # Abstract StorageProvider contract
-│   │       ├── fake_storage_provider.dart # Realistic demo/test provider
 │   │       └── github/              # GitHub REST + Git Database API implementation
 │   ├── platform/                    # Conditional platform adapters (no Platform.isX in UI)
 │   │   ├── secure_storage/
@@ -106,3 +105,14 @@ All repository operations go through `StorageProvider`:
 - **Native credential storage:** Windows Credential Manager / DPAPI, Android Keystore, iOS Keychain via `flutter_secure_storage` (`^11.1.1`).
 - **Hosted web read-only boundary:** `services/web_auth` holds the GitHub OAuth secret, performs PKCE + `state` verification, sets HTTP-only `Secure` `SameSite=Lax` cookies, exposes **zero write endpoints**, proxies private media solely from allow-listed GitHub hosts, strips cookies/auth upstream except to GitHub API, and enforces item/byte caps.
 - **Public repository guard:** Connecting a public repo triggers a blocking acknowledgement modal warning that all media and EXIF GPS data are world-readable, and defaults EXIF location stripping to **ON** for uploads.
+
+---
+
+## 5. Desktop Performance & Memory Budget
+
+- **Frame-Time Target (`Rule A7`):** Maintain **`p95 <= 16.6 ms`** (60 Hz) during sustained scrolling over a 20,000-item library on Windows `--profile` (observed across 3 × 543–544 frame runs on `lumestead.exe` `--profile`: `p50 = 12.02–12.10 ms`, `p95 = 16.44–17.10 ms`, `p99 = 18.37–19.96 ms`).
+- **Working-Set Memory Budget (Windows x64 Desktop, 20,000-Item Library):**
+  - **Target Budget:** **`<= 800 MiB` Peak RSS** (`<= 750 MiB` steady working set) during sustained 500+ frame scrolling of a 20,000-item library (`lib/main.dart` caps `ImageCache` at `250` items / `64 MiB`, and `mediaBytesProvider` uses `FutureProvider.autoDispose.family` so scrolled-past byte buffers are released automatically).
+  - **Fix Impact Measured:** Before adding `autoDispose` and the 64 MiB `ImageCache` cap, 540-frame scrolling retained scrolled item byte buffers in Riverpod and reached **`1,850.3 MiB`** peak RSS (`p95 = 20.18–21.42 ms`); after the fix, peak RSS dropped by ~60% to **`737.8–751.4 MiB`** (`689.7–716.8 MiB` steady) within budget across 3 runs.
+  - **Breakdown:** Flutter engine + Dart VM profile runtime + `libmpv` dynamic library (~240–300 MiB), 20,000 indexed `MediaItem` models + sliver viewport caches (~260–340 MiB), and bounded decoded `ImageCache` (`<= 64 MiB`) plus transient isolate decode buffers.
+  - **Drift SQLite invariant:** Media blobs never enter SQLite (`lumestead_index.sqlite`); only metadata rows, FTS5 search tokens, upload queue state, and thumbnail path references are stored.

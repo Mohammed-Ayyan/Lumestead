@@ -73,12 +73,14 @@ void main() {
 
     SchedulerBinding.instance.addTimingsCallback(onTimings);
 
-    // Perform sustained multi-step scroll across the 20,000-item library
+    // Perform sustained multi-pass scroll recording >= 500 frames across the 20,000-item library
     final maxExtent = controller!.position.maxScrollExtent;
     expect(maxExtent, greaterThan(5000));
-    const steps = 40;
+    const steps = 540;
     for (var s = 1; s <= steps; s++) {
-      final offset = (maxExtent * 0.15) * (s / steps);
+      final t = s / steps;
+      final wave = t <= 0.5 ? (t * 2.0) : (2.0 - t * 2.0);
+      final offset = (maxExtent * 0.25) * wave;
       controller.jumpTo(offset);
       await tester.pump(const Duration(milliseconds: 16));
     }
@@ -90,6 +92,7 @@ void main() {
     final maxRssBytes = ProcessInfo.maxRss;
 
     final sorted = List<double>.from(timingsMs)..sort();
+    expect(sorted.length, greaterThanOrEqualTo(500));
     double pct(double p) => sorted.isEmpty
         ? 0.0
         : sorted[((sorted.length - 1) * p).round().clamp(0, sorted.length - 1)];

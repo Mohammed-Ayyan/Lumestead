@@ -82,17 +82,16 @@ void main() {
     expect(corruptRes.isSupported, isFalse);
     expect(corruptRes.fallbackReason, isNotEmpty);
 
-    // Real seed asset JPEG if present on disk
-    final seedJpg = File('tools/seed_assets/lumestead_photo_01.jpg');
-    if (seedJpg.existsSync()) {
-      final seedRes = await decoder.probeHeader(
-        seedJpg.readAsBytesSync(),
-        'lumestead_photo_01.jpg',
-      );
-      expect(seedRes.format, DecodedImageFormat.jpeg);
-      expect(seedRes.isSupported, isTrue);
-      expect(seedRes.width, greaterThan(0));
-    }
+    // Real seed asset JPEG
+    final seedJpg = File('tools/seed_assets/photos/lumestead_demo_001.jpg');
+    expect(seedJpg.existsSync(), isTrue);
+    final seedRes = await decoder.probeHeader(
+      seedJpg.readAsBytesSync(),
+      'lumestead_demo_001.jpg',
+    );
+    expect(seedRes.format, DecodedImageFormat.jpeg);
+    expect(seedRes.isSupported, isTrue);
+    expect(seedRes.width, greaterThan(0));
   });
 
   testWidgets(

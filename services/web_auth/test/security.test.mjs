@@ -15,9 +15,12 @@ test('SSRF allow-list blocks non-GitHub hosts, HTTP, and private IPs', () => {
   assert.equal(isAllowedUpstreamUrl('http://api.github.com/repos/a/b'), false);
   assert.equal(isAllowedUpstreamUrl('http://169.254.169.254/latest/meta-data/'), false);
   assert.equal(isAllowedUpstreamUrl('https://127.0.0.1:8080/secret'), false);
+  assert.equal(isAllowedUpstreamUrl('https://[::1]/secret'), false);
   assert.equal(isAllowedUpstreamUrl('https://evil.example.com/api.github.com'), false);
   assert.equal(isAllowedGitHubReadPath('/user/installations'), true);
   assert.equal(isAllowedGitHubReadPath('/repos/a/b/contents/secret.txt'), false);
+  assert.equal(isAllowedGitHubReadPath('/repos/a/b/git/trees/main'), true);
+  assert.equal(isAllowedGitHubReadPath('/repos/a/b/../etc/passwd'), false);
 });
 
 test('Open redirect guard restricts redirect target to ALLOWED_WEB_ORIGIN', () => {
@@ -76,21 +79,36 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
     assert.ok(validState && validState.length > 10);
     assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
 
-    // 2. Wrong state rejected
+    // 2. Wrong state & tampered session cookie rejected
     const badCb = await fetch(`${base}/auth/callback?code=abc&state=wrong_state`);
     assert.equal(badCb.status, 400);
-
-    // 3. Valid callback sets HttpOnly Secure SameSite=Lax cookie & never puts token in Location
-    const goodCb = await fetch(`${base}/auth/callback?code=abc&state=${encodeURIComponent(validState)}`, {
-      redirect: 'manual',
+    const tamperedResp = await fetch(`${base}/api/github/user/installations`, {
+      headers: { Cookie: 'lumestead_session=eyJhIjoxfQ.invalidsig' },
     });
+    assert.equal(tamperedResp.status, 401);
+
+    // 2b. CORS preflight & open-redirect clamp check
+    const optionsResp = await fetch(`${base}/auth/session`, { method: 'OPTIONS' });
+    assert.equal(optionsResp.status, 204);
+    assert.equal(optionsResp.headers.get('access-control-allow-credentials'), 'true');
+    assert.equal(optionsResp.headers.get('access-control-allow-origin'), 'http://localhost:8080');
+
+    // 3. Valid callback sets HttpOnly Secure SameSite=Lax cookie, clamps unsafe next redirect & never puts token in Location
+    const goodCb = await fetch(
+      `${base}/auth/callback?code=abc&state=${encodeURIComponent(validState)}&next=${encodeURIComponent('https://evil.example/phish')}`,
+      { redirect: 'manual' },
+    );
     assert.equal(goodCb.status, 302);
     const setCookie = goodCb.headers.get('set-cookie') || '';
     assert.equal(setCookie.includes('HttpOnly'), true);
     assert.equal(setCookie.includes('Secure'), true);
     assert.equal(setCookie.includes('SameSite=Lax'), true);
     assert.equal(setCookie.includes('ghu_'), false);
-    assert.equal((goodCb.headers.get('location') || '').includes('ghu_'), false);
+    assert.equal(goodCb.headers.get('location'), 'http://localhost:8080');
+
+    // 3b. Replaying the same one-time OAuth state must fail
+    const replayCb = await fetch(`${base}/auth/callback?code=abc&state=${encodeURIComponent(validState)}`);
+    assert.equal(replayCb.status, 400);
 
     // 4. Session check never leaks token and sends strict security headers
     const sessionResp = await fetch(`${base}/auth/session`, {
@@ -134,12 +152,18 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
     });
     assert.equal(gitBlobsGet.status, 403);
 
-    // 7. CSRF origin mismatch rejected
+    // 7. CSRF origin mismatch rejected & valid logout clears cookie cleanly
     const csrfResp = await fetch(`${base}/auth/logout`, {
       method: 'POST',
       headers: { Origin: 'https://evil.example.com' },
     });
     assert.equal(csrfResp.status, 403);
+    const validLogout = await fetch(`${base}/auth/logout`, {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:8080' },
+    });
+    assert.equal(validLogout.status, 200);
+    assert.equal((validLogout.headers.get('set-cookie') || '').includes('Max-Age=0'), true);
 
     // 8. Oversized blob rejected at 413
     const cookie = sealSessionCookie(

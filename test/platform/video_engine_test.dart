@@ -15,15 +15,14 @@ void main() {
     final surface = engine.buildSurface();
     expect(surface, isA<Widget>());
 
-    final clip = File('tools/seed_assets/lumestead_clip_01.mp4');
-    if (clip.existsSync()) {
-      await engine.openBytes(bytes: clip.readAsBytesSync(), codecHint: 'H.264');
-      expect([
-        VideoPlaybackStatus.ready,
-        VideoPlaybackStatus.playing,
-        VideoPlaybackStatus.paused,
-        VideoPlaybackStatus.unsupported,
-      ], contains(engine.state.value.status));
-    }
+    final clip = File('tools/seed_assets/videos/lumestead_clip_01.mp4');
+    expect(clip.existsSync(), isTrue);
+    await engine.openBytes(bytes: clip.readAsBytesSync(), codecHint: 'H.264');
+    expect([
+      VideoPlaybackStatus.ready,
+      VideoPlaybackStatus.playing,
+      VideoPlaybackStatus.paused,
+      VideoPlaybackStatus.unsupported,
+    ], contains(engine.state.value.status));
   });
 }

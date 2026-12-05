@@ -38,3 +38,8 @@
 8. **Hosted Web Read-Only Preview Deployment & TLS Hosting Secrets**
    - Provision hosting account / VPS behind HTTPS (`Rule A8`), supply `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_COOKIE_SECRET`, and `ALLOWED_WEB_ORIGIN` via host secret manager, and deploy `deploy/docker-compose.yml` (`deploy/web/Dockerfile` + `deploy/web/nginx.conf`) following `docs/dev/DEPLOY_WEB.md`.
    - Verify browser sign-in flow against the hosted Read-Only GitHub App and `navigator.storage.persist()` durability cleanly.
+
+9. **Register the PRODUCTION Read-Only GitHub App (`"Any account"`), Update `env/flutter.official.json`, & Multi-Account Test**
+   - Register the production **Read-Only** GitHub App (`Contents: read`, `Metadata: read`) configured for **"Any account"** (public installations), upload app description and brand logo (`assets/branding/lumestead_icon.png`), and enable **Device Flow** under App settings (`https://github.com/settings/apps/<slug>`).
+   - Update `env/flutter.official.json` with the production `LUMESTEAD_GITHUB_CLIENT_ID` and `LUMESTEAD_GITHUB_APP_SLUG` (never commit any Client Secret).
+   - Rebuild official Windows/Android/Web artifacts (`.\tools\build_release.ps1` / `flutter build`) and verify end-to-end onboarding + browsing from a **second GitHub account** not owning the GitHub App.

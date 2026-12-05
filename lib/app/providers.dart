@@ -1280,18 +1280,16 @@ typedef MediaBytesRequest = ({
   ThumbnailSize? preferredSize,
 });
 
-final mediaBytesProvider = FutureProvider.family<Uint8List, MediaBytesRequest>((
-  ref,
-  req,
-) {
-  return ref
-      .watch(storageProvider)
-      .fetchMediaBytes(
-        repo: req.repo,
-        item: req.item,
-        preferredSize: req.preferredSize,
-      );
-});
+final mediaBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, MediaBytesRequest>((ref, req) {
+      return ref
+          .watch(storageProvider)
+          .fetchMediaBytes(
+            repo: req.repo,
+            item: req.item,
+            preferredSize: req.preferredSize,
+          );
+    });
 
 /// Available folder paths derived from the active library snapshot.
 final availableFoldersProvider = Provider<List<String>>((ref) {

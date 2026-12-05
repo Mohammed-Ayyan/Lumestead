@@ -7,6 +7,8 @@ import 'design_system/icons/lumestead_icons.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 250;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 * 1024 * 1024;
   try {
     MediaKit.ensureInitialized();
   } catch (_) {}
