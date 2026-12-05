@@ -62,12 +62,16 @@ class InstallationInspection {
   const InstallationInspection({
     required this.repositories,
     required this.activeInstallationCount,
+    int? rawInstallationCount,
+    this.lastHttpStatus,
     this.suspendedAccountLogins = const [],
     this.ssoOrganizations = const [],
-  });
+  }) : rawInstallationCount = rawInstallationCount ?? activeInstallationCount;
 
   final List<RepositoryDescriptor> repositories;
   final int activeInstallationCount;
+  final int rawInstallationCount;
+  final int? lastHttpStatus;
   final List<String> suspendedAccountLogins;
   final List<String> ssoOrganizations;
 
@@ -75,6 +79,12 @@ class InstallationInspection {
       activeInstallationCount == 0 && suspendedAccountLogins.isNotEmpty;
   bool get hasSsoPartial => ssoOrganizations.isNotEmpty;
 }
+
+typedef InspectionTelemetry = ({
+  int? statusCode,
+  int installationsFound,
+  int repositoriesFound,
+});
 
 /// Concrete [StorageProvider] backed by GitHub REST & Git Database APIs.
 ///
@@ -124,6 +134,8 @@ class GitHubStorageProvider implements StorageProvider {
   final Map<String, Map<String, String>> _repoThumbShaMap = {};
   final Set<String> _schemaLockedRepos = {};
   final ValueNotifier<RateLimitStatus?> rateLimitNotifier = ValueNotifier(null);
+  final ValueNotifier<InspectionTelemetry?> lastInspectionTelemetry =
+      ValueNotifier(null);
 
   bool get _useBroker =>
       !isPublicDemo &&
@@ -153,84 +165,150 @@ class GitHubStorageProvider implements StorageProvider {
   /// Inspects GitHub App installations (`active`, `suspended_at`, and
   /// `X-GitHub-SSO` partial results) and fetches accessible repositories.
   Future<InstallationInspection> inspectInstallations() async {
-    final instResp = await _requestJson(
-      method: 'GET',
-      path: '/user/installations?per_page=100',
-    );
-
-    final ssoHeader =
-        instResp.headers['x-github-sso'] ?? instResp.headers['X-GitHub-SSO'];
-    final ssoOrgs = _parseSsoOrganizations(ssoHeader);
-
-    final instBody = instResp.jsonBody as Map<String, dynamic>;
-    final installations =
-        (instBody['installations'] as List<dynamic>? ?? const [])
-            .cast<Map<String, dynamic>>();
-
+    int? lastStatus;
+    var rawInstallCount = 0;
+    var activeCount = 0;
     final seenIds = <String>{};
     final repos = <RepositoryDescriptor>[];
     final suspendedLogins = <String>[];
-    var activeCount = 0;
+    final ssoOrgs = <String>{};
 
-    for (final inst in installations) {
-      final instId = inst['id'];
-      if (instId == null) continue;
-      if (inst['suspended_at'] != null) {
-        final acct = inst['account'] as Map<String, dynamic>?;
-        final login = acct?['login'] as String?;
-        if (login != null && login.isNotEmpty) {
-          suspendedLogins.add(login);
-        } else {
-          suspendedLogins.add('#$instId');
-        }
-        continue;
-      }
+    try {
+      var instPage = 1;
+      final installations = <Map<String, dynamic>>[];
 
-      activeCount++;
-      var page = 1;
       while (true) {
-        final repoResp = await _requestJson(
+        final instResp = await _requestJson(
           method: 'GET',
-          path:
-              '/user/installations/$instId/repositories?per_page=100&page=$page',
+          path: '/user/installations?per_page=100&page=$instPage',
         );
-        final body = repoResp.jsonBody as Map<String, dynamic>;
-        final list = (body['repositories'] as List<dynamic>? ?? const []);
-        if (list.isEmpty) break;
-        for (final raw in list) {
-          final m = raw as Map<String, dynamic>;
-          final id = '${m['id']}';
-          if (!seenIds.add(id)) continue;
-          final owner = (m['owner'] as Map<String, dynamic>)['login'] as String;
-          final isPrivate = m['private'] as bool? ?? true;
-          final sizeKb = (m['size'] as num?)?.toInt() ?? 0;
-          repos.add(
-            RepositoryDescriptor(
-              id: id,
-              owner: owner,
-              name: m['name'] as String,
-              defaultBranch: m['default_branch'] as String? ?? 'main',
-              visibility: isPrivate
-                  ? RepositoryVisibility.privateRepo
-                  : RepositoryVisibility.publicRepo,
-              approxSizeBytes: sizeKb * 1024,
-            ),
-          );
-        }
-        if (list.length < 100) break;
-        page++;
-      }
-    }
+        lastStatus = instResp.statusCode;
 
-    if (localDb != null) {
-      await localDb!.saveRepositories(repos);
+        final ssoHeader =
+            instResp.headers['x-github-sso'] ??
+            instResp.headers['X-GitHub-SSO'];
+        ssoOrgs.addAll(_parseSsoOrganizations(ssoHeader));
+
+        final decoded = instResp.jsonBody;
+        final rawList = decoded is Map<String, dynamic>
+            ? (decoded['installations'] as List<dynamic>? ?? const <dynamic>[])
+            : const <dynamic>[];
+        final pageInsts = rawList.whereType<Map<String, dynamic>>().toList(
+          growable: false,
+        );
+        debugPrint(
+          '[Lumestead][GitHub] GET /user/installations page=$instPage '
+          'status=${instResp.statusCode} count=${pageInsts.length}',
+        );
+        installations.addAll(pageInsts);
+        if (pageInsts.length < 100) break;
+        instPage++;
+      }
+
+      rawInstallCount = installations.length;
+
+      for (final inst in installations) {
+        final instId = inst['id'];
+        if (instId == null) continue;
+        if (inst['suspended_at'] != null) {
+          final acct = inst['account'] as Map<String, dynamic>?;
+          final login = acct?['login'] as String?;
+          suspendedLogins.add(
+            (login != null && login.isNotEmpty) ? login : '#$instId',
+          );
+          continue;
+        }
+
+        activeCount++;
+        var page = 1;
+        while (true) {
+          final HttpResponseData repoResp;
+          try {
+            repoResp = await _requestJson(
+              method: 'GET',
+              path:
+                  '/user/installations/$instId/repositories?per_page=100&page=$page',
+            );
+          } on GitHubStorageException catch (e) {
+            lastStatus = e.statusCode;
+            debugPrint(
+              '[Lumestead][GitHub] GET /user/installations/$instId/repositories '
+              'page=$page status=${e.statusCode}',
+            );
+            // If only a single installation failed (or auth/rate-limit failed), surface error.
+            if (installations.length == 1 && e.statusCode != 404) rethrow;
+            break;
+          }
+
+          lastStatus = repoResp.statusCode;
+          final body = repoResp.jsonBody;
+          final list = body is Map<String, dynamic>
+              ? (body['repositories'] as List<dynamic>? ?? const <dynamic>[])
+              : const <dynamic>[];
+          debugPrint(
+            '[Lumestead][GitHub] GET /user/installations/$instId/repositories '
+            'page=$page status=${repoResp.statusCode} count=${list.length}',
+          );
+          if (list.isEmpty) break;
+          for (final raw in list) {
+            if (raw is! Map<String, dynamic>) continue;
+            final id = '${raw['id']}';
+            if (!seenIds.add(id)) continue;
+            final ownerMap = raw['owner'] as Map<String, dynamic>?;
+            final owner =
+                ownerMap?['login'] as String? ??
+                (raw['full_name'] as String? ?? '').split('/').first;
+            final name = raw['name'] as String? ?? id;
+            final isPrivate = raw['private'] as bool? ?? true;
+            final sizeKb = (raw['size'] as num?)?.toInt() ?? 0;
+            repos.add(
+              RepositoryDescriptor(
+                id: id,
+                owner: owner,
+                name: name,
+                defaultBranch: raw['default_branch'] as String? ?? 'main',
+                visibility: isPrivate
+                    ? RepositoryVisibility.privateRepo
+                    : RepositoryVisibility.publicRepo,
+                approxSizeBytes: sizeKb * 1024,
+              ),
+            );
+          }
+          if (list.length < 100) break;
+          page++;
+        }
+      }
+
+      if (localDb != null) {
+        await localDb!.saveRepositories(repos);
+      }
+
+      lastInspectionTelemetry.value = (
+        statusCode: lastStatus,
+        installationsFound: rawInstallCount,
+        repositoriesFound: repos.length,
+      );
+
+      return InstallationInspection(
+        repositories: repos,
+        activeInstallationCount: activeCount,
+        rawInstallationCount: rawInstallCount,
+        lastHttpStatus: lastStatus,
+        suspendedAccountLogins: suspendedLogins,
+        ssoOrganizations: ssoOrgs.toList(growable: false),
+      );
+    } on GitHubStorageException catch (e) {
+      lastInspectionTelemetry.value = (
+        statusCode: e.statusCode,
+        installationsFound: rawInstallCount,
+        repositoriesFound: repos.length,
+      );
+      debugPrint(
+        '[Lumestead][GitHub] inspectInstallations error '
+        'status=${e.statusCode} installations=$rawInstallCount repos=${repos.length}',
+      );
+      rethrow;
     }
-    return InstallationInspection(
-      repositories: repos,
-      activeInstallationCount: activeCount,
-      suspendedAccountLogins: suspendedLogins,
-      ssoOrganizations: ssoOrgs,
-    );
   }
 
   static List<String> _parseSsoOrganizations(String? header) {

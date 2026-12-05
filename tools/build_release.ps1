@@ -20,11 +20,26 @@ if (-not (Test-Path $DefineFile)) {
 }
 
 $cfg = Get-Content $DefineFile -Raw | ConvertFrom-Json
-if (-not $cfg.LUMESTEAD_GITHUB_CLIENT_ID) {
-  throw "LUMESTEAD_GITHUB_CLIENT_ID is empty in $DefineFile. Release builds require a public GitHub App Client ID."
+if (-not $cfg.LUMESTEAD_GITHUB_CLIENT_ID -or -not $cfg.LUMESTEAD_GITHUB_APP_SLUG) {
+  throw "LUMESTEAD_GITHUB_CLIENT_ID and LUMESTEAD_GITHUB_APP_SLUG are both required in $DefineFile so sign-in and installation URLs target the exact same GitHub App."
 }
 
-Write-Host "Building Lumestead Windows release using $DefineFile..."
+$EnvLocal = Join-Path $Root ".env.local"
+if (Test-Path $EnvLocal) {
+  $envMap = @{}
+  foreach ($line in Get-Content $EnvLocal) {
+    $t = $line.Trim()
+    if ($t -and -not $t.StartsWith("#") -and $t.Contains("=")) {
+      $parts = $t.Split("=", 2)
+      $envMap[$parts[0].Trim()] = $parts[1].Trim()
+    }
+  }
+  if ($envMap["LUMESTEAD_GITHUB_CLIENT_ID"] -and ($envMap["LUMESTEAD_GITHUB_CLIENT_ID"] -ne $cfg.LUMESTEAD_GITHUB_CLIENT_ID -or $envMap["LUMESTEAD_GITHUB_APP_SLUG"] -ne $cfg.LUMESTEAD_GITHUB_APP_SLUG)) {
+    Write-Warning ".env.local dev GitHub App ($($envMap['LUMESTEAD_GITHUB_APP_SLUG']) / $($envMap['LUMESTEAD_GITHUB_CLIENT_ID'])) differs from $DefineFile ($($cfg.LUMESTEAD_GITHUB_APP_SLUG) / $($cfg.LUMESTEAD_GITHUB_CLIENT_ID)). Official release build will use $DefineFile."
+  }
+}
+
+Write-Host "Building Lumestead Windows release using $DefineFile (App=$($cfg.LUMESTEAD_GITHUB_APP_SLUG), ClientID=$($cfg.LUMESTEAD_GITHUB_CLIENT_ID))..."
 flutter build windows --release --dart-define-from-file="$DefineFile"
 if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE

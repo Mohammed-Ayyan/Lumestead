@@ -24,9 +24,11 @@ class AppConfig {
     defaultValue: '',
   );
 
+  /// Must match the GitHub App owning [githubClientId] (single source of truth
+  /// supplied via `--dart-define-from-file=env/flutter.official.json`).
   static const String githubAppSlug = String.fromEnvironment(
     'LUMESTEAD_GITHUB_APP_SLUG',
-    defaultValue: 'lumestead-readonly',
+    defaultValue: 'lumestead-read-only-0ebc',
   );
 
   static const String managementClientId = String.fromEnvironment(

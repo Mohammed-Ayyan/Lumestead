@@ -48,6 +48,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool _userInitiatedSignIn = false;
   bool _showSignupHelp = false;
   bool _waitingForGithubInstall = false;
+  bool _showAccessDetails = false;
   bool _stepBackToAccount = false;
   bool _stepReviewDoneReady = false;
   String? _selectedRepoId;
@@ -55,6 +56,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Timer? _countdownTimer;
   Timer? _installPollTimer;
   int _installPollAttempt = 0;
+  DateTime? _lastFocusCheckAt;
   AppLifecycleListener? _lifecycleListener;
 
   bool get _isManagement => widget.mode == ConnectAppMode.management;
@@ -69,6 +71,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _lifecycleListener = AppLifecycleListener(
       onResume: _handleWindowRegainedFocus,
       onShow: _handleWindowRegainedFocus,
+      onStateChange: (state) {
+        if (state == AppLifecycleState.resumed) {
+          _handleWindowRegainedFocus();
+        }
+      },
     );
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -90,7 +97,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
-  void _invalidateActiveInspections() {
+  void _invalidateActiveInspections({bool resetBackoff = false}) {
+    if (resetBackoff) _installPollAttempt = 0;
     if (_isManagement) {
       ref.invalidate(managementInstallationInspectionProvider);
     } else {
@@ -101,11 +109,25 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _handleWindowRegainedFocus() {
     if (!mounted) return;
+    final now = DateTime.now();
+    if (_lastFocusCheckAt != null &&
+        now.difference(_lastFocusCheckAt!) <
+            const Duration(milliseconds: 400)) {
+      return;
+    }
     final auth = _isManagement
         ? ref.read(managementAuthControllerProvider)
         : ref.read(authControllerProvider);
-    if (auth.isAuthenticated && _waitingForGithubInstall) {
-      _invalidateActiveInspections();
+    if (!auth.isAuthenticated) return;
+    final inspection = _isManagement
+        ? ref.read(managementInstallationInspectionProvider).value
+        : ref.read(installationInspectionProvider).value;
+    // Immediately re-check on window regain focus whenever still awaiting repositories.
+    if (_waitingForGithubInstall ||
+        inspection == null ||
+        inspection.repositories.isEmpty) {
+      _lastFocusCheckAt = now;
+      _invalidateActiveInspections(resetBackoff: true);
     }
   }
 
@@ -452,10 +474,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ConnectStep.allowAccess => _AllowAccessStepView(
                         inspectionAsync: inspectionAsync,
                         appSlug: appSlug,
+                        accountLogin: authState.accountLogin,
+                        storage: ref.watch(storageProvider),
                         waitingForGithub: _waitingForGithubInstall,
+                        showDetails: _showAccessDetails,
+                        onToggleDetails: () => setState(
+                          () => _showAccessDetails = !_showAccessDetails,
+                        ),
                         onOpenPermissions: _openInstallPermissions,
                         onCreatePrivateRepo: _openCreatePrivateRepo,
-                        onRefreshNow: _invalidateActiveInspections,
+                        onRefreshNow: () =>
+                            _invalidateActiveInspections(resetBackoff: true),
                         onOpenFixUrl: _openGithubUrl,
                         onSignOut: () => _authNotifier.disconnect(),
                       ),
@@ -966,7 +995,11 @@ class _AllowAccessStepView extends StatelessWidget {
   const _AllowAccessStepView({
     required this.inspectionAsync,
     required this.appSlug,
+    required this.accountLogin,
+    required this.storage,
     required this.waitingForGithub,
+    required this.showDetails,
+    required this.onToggleDetails,
     required this.onOpenPermissions,
     required this.onCreatePrivateRepo,
     required this.onRefreshNow,
@@ -976,7 +1009,11 @@ class _AllowAccessStepView extends StatelessWidget {
 
   final AsyncValue<InstallationInspection> inspectionAsync;
   final String appSlug;
+  final String? accountLogin;
+  final StorageProvider storage;
   final bool waitingForGithub;
+  final bool showDetails;
+  final VoidCallback onToggleDetails;
   final VoidCallback onOpenPermissions;
   final VoidCallback onCreatePrivateRepo;
   final VoidCallback onRefreshNow;
@@ -987,6 +1024,191 @@ class _AllowAccessStepView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = LumesteadTheme.of(context);
     final colors = theme.colors;
+    final previousOrCurrent = inspectionAsync.value;
+    final isRefreshing =
+        inspectionAsync.isLoading || inspectionAsync.isRefreshing;
+
+    Widget buildActionRow() {
+      return Wrap(
+        spacing: LumesteadSpacing.sm,
+        runSpacing: LumesteadSpacing.sm,
+        children: [
+          LumesteadButton(
+            label: 'Choose repositories on GitHub',
+            leadingIcon: LumesteadIcons.publicGlobe,
+            onPressed: onOpenPermissions,
+          ),
+          LumesteadButton(
+            label: 'Create a private repository for photos',
+            leadingIcon: LumesteadIcons.add,
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: onCreatePrivateRepo,
+          ),
+          LumesteadButton(
+            label: 'Check again',
+            leadingIcon: LumesteadIcons.refresh,
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: onRefreshNow,
+          ),
+          LumesteadButton(
+            label: showDetails ? 'Hide details' : 'Show details',
+            leadingIcon: LumesteadIcons.info,
+            variant: LumesteadButtonVariant.ghost,
+            onPressed: onToggleDetails,
+          ),
+        ],
+      );
+    }
+
+    Widget buildDetailsCard() {
+      if (!showDetails) return const SizedBox.shrink();
+      final telemetry = storage is GitHubStorageProvider
+          ? (storage as GitHubStorageProvider).lastInspectionTelemetry.value
+          : null;
+      final installationsCount =
+          telemetry?.installationsFound ??
+          previousOrCurrent?.rawInstallationCount ??
+          0;
+      final reposCount =
+          telemetry?.repositoriesFound ??
+          previousOrCurrent?.repositories.length ??
+          0;
+      final statusCode =
+          telemetry?.statusCode ?? previousOrCurrent?.lastHttpStatus;
+      final statusLabel = statusCode != null
+          ? '$statusCode'
+          : (isRefreshing ? 'Checking…' : '—');
+
+      return Padding(
+        padding: const EdgeInsets.only(top: LumesteadSpacing.md),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(LumesteadSpacing.md),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: LumesteadRadius.mdAll,
+            border: Border.all(color: colors.hairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'GitHub access details',
+                style: theme.typography.titleMedium,
+              ),
+              const SizedBox(height: LumesteadSpacing.xs),
+              Text(
+                'Signed in as: @${(accountLogin ?? '').isEmpty ? 'unknown' : accountLogin}\n'
+                'App: ${AppConfig.appName} ($appSlug)\n'
+                'Installations found: $installationsCount\n'
+                'Repositories found: $reposCount\n'
+                'Last HTTP status: $statusLabel',
+                style: theme.typography.caption.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget buildMainContent() {
+      if (inspectionAsync.hasError && !isRefreshing) {
+        final mapped = LumesteadUserError.fromException(
+          inspectionAsync.error!,
+          appSlug: appSlug,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LumesteadErrorBanner(
+              error: mapped,
+              onPrimaryFix: mapped.fixUrl != null
+                  ? () => onOpenFixUrl(mapped.fixUrl!)
+                  : onRefreshNow,
+              onSecondaryFix: onRefreshNow,
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+            buildActionRow(),
+          ],
+        );
+      }
+
+      // Initial check with zero prior data yet -> show calm status + manual actions immediately.
+      if (previousOrCurrent == null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const LumesteadStateView(
+              kind: LumesteadStateKind.empty,
+              title: 'Checking your GitHub access…',
+              message: 'Looking for repositories shared with Lumestead.',
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+            buildActionRow(),
+          ],
+        );
+      }
+
+      // Preserve existing data cleanly during background refresh polls instead of wiping back to loading.
+      final installErr = ConnectFlowResolver.evaluateInstallationError(
+        previousOrCurrent,
+        appSlug: appSlug,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (waitingForGithub || isRefreshing) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(LumesteadSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: LumesteadRadius.mdAll,
+                border: Border.all(color: colors.accentPrimary),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    LumesteadIcons.refresh,
+                    size: LumesteadSizes.iconMd,
+                    color: colors.accentPrimary,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      waitingForGithub
+                          ? 'Waiting for you on GitHub… Lumestead checks automatically and refreshes as soon as you return to this window.'
+                          : 'Checking your GitHub access…',
+                      style: theme.typography.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+          ],
+          if (installErr != null && !waitingForGithub && !isRefreshing) ...[
+            LumesteadErrorBanner(
+              error: installErr,
+              onPrimaryFix:
+                  installErr.kind == LumesteadErrorKind.noInstallations
+                  ? onOpenPermissions
+                  : () {
+                      if (installErr.fixUrl != null) {
+                        onOpenFixUrl(installErr.fixUrl!);
+                      } else {
+                        onRefreshNow();
+                      }
+                    },
+            ),
+            const SizedBox(height: LumesteadSpacing.md),
+          ],
+          buildActionRow(),
+        ],
+      );
+    }
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 640),
@@ -1002,105 +1224,15 @@ class _AllowAccessStepView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: LumesteadSpacing.lg),
-          inspectionAsync.when(
-            loading: () => const LumesteadStateView(
-              kind: LumesteadStateKind.empty,
-              title: 'Checking your GitHub access…',
-              message: 'Looking for repositories shared with Lumestead.',
-            ),
-            error: (err, _) {
-              final mapped = LumesteadUserError.fromException(
-                err,
-                appSlug: appSlug,
-              );
-              return LumesteadErrorBanner(
-                error: mapped,
-                onPrimaryFix: mapped.fixUrl != null
-                    ? () => onOpenFixUrl(mapped.fixUrl!)
-                    : onRefreshNow,
-                onSecondaryFix: onRefreshNow,
-              );
-            },
-            data: (inspection) {
-              final installErr = ConnectFlowResolver.evaluateInstallationError(
-                inspection,
-                appSlug: appSlug,
-              );
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (waitingForGithub) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(LumesteadSpacing.md),
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        borderRadius: LumesteadRadius.mdAll,
-                        border: Border.all(color: colors.accentPrimary),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            LumesteadIcons.refresh,
-                            size: LumesteadSizes.iconMd,
-                            color: colors.accentPrimary,
-                          ),
-                          const SizedBox(width: LumesteadSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Waiting for you on GitHub… Lumestead checks automatically and refreshes as soon as you return to this window.',
-                              style: theme.typography.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: LumesteadSpacing.md),
-                  ],
-                  if (installErr != null && !waitingForGithub) ...[
-                    LumesteadErrorBanner(
-                      error: installErr,
-                      onPrimaryFix:
-                          installErr.kind == LumesteadErrorKind.noInstallations
-                          ? onOpenPermissions
-                          : () {
-                              if (installErr.fixUrl != null) {
-                                onOpenFixUrl(installErr.fixUrl!);
-                              } else {
-                                onRefreshNow();
-                              }
-                            },
-                      onSecondaryFix: onRefreshNow,
-                    ),
-                    const SizedBox(height: LumesteadSpacing.md),
-                  ],
-                  Wrap(
-                    spacing: LumesteadSpacing.sm,
-                    runSpacing: LumesteadSpacing.sm,
-                    children: [
-                      LumesteadButton(
-                        label: 'Choose repositories on GitHub',
-                        leadingIcon: LumesteadIcons.publicGlobe,
-                        onPressed: onOpenPermissions,
-                      ),
-                      LumesteadButton(
-                        label: 'Create a private repository for photos',
-                        leadingIcon: LumesteadIcons.add,
-                        variant: LumesteadButtonVariant.secondary,
-                        onPressed: onCreatePrivateRepo,
-                      ),
-                      LumesteadButton(
-                        label: 'Check again',
-                        leadingIcon: LumesteadIcons.refresh,
-                        variant: LumesteadButtonVariant.secondary,
-                        onPressed: onRefreshNow,
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+          buildMainContent(),
+          if (storage is GitHubStorageProvider)
+            ValueListenableBuilder<InspectionTelemetry?>(
+              valueListenable:
+                  (storage as GitHubStorageProvider).lastInspectionTelemetry,
+              builder: (_, _, _) => buildDetailsCard(),
+            )
+          else
+            buildDetailsCard(),
           const SizedBox(height: LumesteadSpacing.lg),
           LumesteadButton(
             label: 'Use a different GitHub account',
