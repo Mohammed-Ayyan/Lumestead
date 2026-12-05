@@ -63,16 +63,25 @@ void main() {
         }
       }
       await engine.play();
-      await tester.pump(const Duration(milliseconds: 500));
+      for (var i = 0; i < 50; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (engine.state.value.status == VideoPlaybackStatus.playing) {
+          break;
+        }
+      }
       final st = engine.state.value;
       debugPrint(
-        '[P4_ANDROID_MEDIA] status=${st.status.name} dur=${st.duration.inMilliseconds}ms size=${st.width}x${st.height}',
+        '[P4_ANDROID_MEDIA] status=${st.status.name} dur=${st.duration.inMilliseconds}ms pos=${st.position.inMilliseconds}ms size=${st.width}x${st.height} err=${st.errorMessage ?? "none"}',
       );
-      expect([
+      expect(
+        st.status,
         VideoPlaybackStatus.playing,
-        VideoPlaybackStatus.ready,
-        VideoPlaybackStatus.paused,
-      ], contains(st.status));
+        reason:
+            'Expected MediaKitVideoEngine to reach playing on Android runtime, got ${st.status.name} (${st.errorMessage})',
+      );
       expect(st.duration.inMilliseconds, greaterThan(0));
 
       final heicHeader = Uint8List.fromList([

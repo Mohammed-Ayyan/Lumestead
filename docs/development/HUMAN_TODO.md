@@ -15,9 +15,10 @@
    - Read-only command: `.\tools\bootstrap.ps1 get-user-token` (authorize at `https://github.com/login/device`).
    - Management command: `node tools/get_user_token.mjs --mode management` (writes `LUMESTEAD_MANAGEMENT_LIVE_USER_TOKEN` cleanly to `.env.local` without printing secrets).
 
-3. **Run the Live Phase 3 Throwaway-Branch Integration Suite (`LUMESTEAD_LIVE=1`)**
-   - Command: `.\tools\bootstrap.ps1 live-test`
-   - Tests upload, SHA-1 dedup, rename/move, delete, undo, `.lumestead/` album sync, and concurrent-push conflict strictly on a temporary `test/run-<id>` branch inside `lumestead-test-private` (never touches `main`).
+3. **Run the Live Phase 3/4 Suites (`LUMESTEAD_LIVE=1`)**
+   - First acquire a user token with `.\tools\bootstrap.ps1 get-user-token` (stores `LUMESTEAD_LIVE_USER_TOKEN` in `.env.local`). Ensure the GitHub App is installed on `lumestead-test-private`, `lumestead-test-public`, and `lumestead-test-large` (5,000 images).
+   - Write & integration suite: `.\tools\bootstrap.ps1 live-test` (tests upload, SHA-1 dedup, rename/move, delete, undo, `.lumestead/` album sync, and concurrent-push conflict strictly on a temporary `test/run-<id>` branch inside `lumestead-test-private`).
+   - Live 5,000-image Windows benchmark (`lumestead-test-large`): `flutter test -d windows integration_test/windows_live_bench_5k_test.dart --dart-define=LUMESTEAD_LIVE=1` — scrolls for 2 minutes, records peak RSS, network request counts, before/after `/rate_limit`, and verifies disk thumbnail cache prevents repeat blob downloads.
 
 4. **Verify Empirical Refresh-Without-Secret & Windows Reboot Persistence**
    - Interactive Device Flow sign-in inside `lumestead.exe` / `get_user_token.mjs` logs whether `grant_type=refresh_token` succeeds without `client_secret`, plus test quit/relaunch/reboot credential restoration.
@@ -29,7 +30,7 @@
 
 6. **Android Release Keystore & Physical-Device Verification**
    - Generate an Android upload/release keystore outside the repository (`keytool -genkey -v -keystore lumestead-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lumestead`), copy `android/key.properties.example` to `android/key.properties` (gitignored), and run `flutter build appbundle --release --dart-define-from-file=env/flutter.official.json`.
-   - Smoke-test `app-release.apk` on a physical Android phone (biometric/PIN Keystore unlock, Photo Picker upload, hardware H.264/HEVC video playback).
+   - Smoke-test `app-release.apk` on a physical Android phone: biometric/PIN Keystore unlock, Photo Picker upload, hardware H.264/HEVC MP4 video playback (`MediaKitVideoEngine` fullscreen + audio/seek/speed), and portrait/landscape rotation while browsing & playing video.
 
 7. **iOS Target — Not Planned (Out of Scope)**
    - iOS builds, App Store signing, and the CI `build-ios-unsigned` job are out of scope and marked **not planned** (`ios/` remains dormant in the repository without active maintenance).

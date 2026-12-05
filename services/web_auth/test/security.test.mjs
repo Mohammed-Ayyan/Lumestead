@@ -202,27 +202,27 @@ test('Preview server enforces OAuth state, cookie flags, zero token leak, read-o
   }
 });
 
-test('Monthly budget: 80% notice, 100% disables proxy/media with download page, persists across restart, resets on new month, enforces daily IP/user caps & no media caching', async () => {
+async function withBudgetTestServer(options, fn) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumestead_budget_'));
-  const usagePath = path.join(tmpDir, 'usage_state.json');
+  const usagePath = options.usagePath || path.join(tmpDir, 'usage_state.json');
   const secret = '0123456789abcdef0123456789abcdef';
-  let fakeNow = Date.UTC(2026, 11, 5, 10, 0, 0); // 2026-12-05
+  let fakeNow = options.initialNow ?? Date.UTC(2026, 11, 5, 10, 0, 0);
 
-  const makeServer = () =>
-    createPreviewServer({
+  const startServer = async () => {
+    const srv = createPreviewServer({
       clientId: 'Iv1_test_client',
       clientSecret: 'test_secret',
       sessionSecret: secret,
       allowedOrigin: 'http://localhost:8080',
-      demoMonthlyBytes: 1000,
-      dailyIpBytes: 900,
-      dailyUserBytes: 600,
-      maxThumbBytes: 500,
+      demoMonthlyBytes: options.demoMonthlyBytes ?? 1000,
+      dailyIpBytes: options.dailyIpBytes ?? 900,
+      dailyUserBytes: options.dailyUserBytes ?? 600,
+      maxThumbBytes: options.maxThumbBytes ?? 500,
       usageStatePath: usagePath,
       nowFn: () => fakeNow,
       fetchImpl: async (url) => {
         if (String(url).includes('/git/blobs/')) {
-          return new Response(Buffer.alloc(450), {
+          return new Response(Buffer.alloc(options.blobBytes ?? 450), {
             status: 200,
             headers: { 'Content-Type': 'image/jpeg' },
           });
@@ -233,121 +233,176 @@ test('Monthly budget: 80% notice, 100% disables proxy/media with download page, 
         });
       },
     });
+    await new Promise((r) => srv.listen(0, r));
+    return {
+      server: srv,
+      base: `http://127.0.0.1:${srv.address().port}`,
+    };
+  };
 
-  const s1 = makeServer();
-  await new Promise((r) => s1.listen(0, r));
-  const base1 = `http://127.0.0.1:${s1.address().port}`;
-  const cookieA = `lumestead_session=${encodeURIComponent(
-    sealSessionCookie({ accessToken: ['ghu', 'userA_token_123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
-  )}`;
-  const cookieB = `lumestead_session=${encodeURIComponent(
-    sealSessionCookie({ accessToken: ['ghu', 'userB_token_123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
-  )}`;
-  const sha = 'b'.repeat(40);
+  const makeCookie = (label) =>
+    `lumestead_session=${encodeURIComponent(
+      sealSessionCookie({ accessToken: ['ghu', label, '123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
+    )}`;
+
+  const activeServers = [];
+  const openServer = async () => {
+    const inst = await startServer();
+    activeServers.push(inst.server);
+    return inst;
+  };
 
   try {
-    // 1. Proxied image (450B): strictly no-store cache headers & below 80% (450/1000)
-    const m1 = await fetch(`${base1}/api/media/owner/repo/${sha}`, {
-      headers: { Cookie: cookieA },
+    await fn({
+      openServer,
+      makeCookie,
+      setNow: (ts) => {
+        fakeNow = ts;
+      },
+      usagePath,
     });
-    assert.equal(m1.status, 200);
-    assert.equal(m1.headers.get('cache-control'), 'no-store, no-cache, must-revalidate, private');
-    assert.equal(m1.headers.get('pragma'), 'no-cache');
-    assert.equal(m1.headers.get('x-lumestead-budget-notice'), null);
-
-    // 2. Second request (~375B) crosses 80% threshold (~825/1000) -> notice emitted
-    const g1 = await fetch(`${base1}/api/github/user/installations`, {
-      headers: { Cookie: cookieB },
-    });
-    assert.equal(g1.status, 200);
-    assert.equal(g1.headers.get('x-lumestead-budget-notice'), 'warning-80pct');
-
-    // Session also exposes budget warning at >= 80%
-    const sessWarn = await fetch(`${base1}/auth/session`, { headers: { Cookie: cookieA } });
-    const sessWarnJson = await sessWarn.json();
-    assert.equal(sessWarnJson.budget.status, 'warning');
-    assert.equal(sessWarnJson.budget.month, '2026-12');
   } finally {
-    s1.close();
+    for (const srv of activeServers) {
+      srv.close();
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+}
 
-  // 3. Restart server reading same usage_state.json -> state persists & crosses 100%
-  const s2 = makeServer();
-  await new Promise((r) => s2.listen(0, r));
-  const base2 = `http://127.0.0.1:${s2.address().port}`;
-  try {
-    const sessRestart = await fetch(`${base2}/auth/session`, { headers: { Cookie: cookieB } });
-    const sessRestartJson = await sessRestart.json();
-    assert.equal(sessRestartJson.budget.status, 'warning');
-    assert.ok(sessRestartJson.budget.usedBytes >= 800);
-
-    // Push past 1000 bytes (monthly budget)
-    const m2 = await fetch(`${base2}/api/media/owner/repo/${sha}`, {
-      headers: { Cookie: cookieB },
+test('Proxy enforces zero media caching via no-store, no-cache, must-revalidate, private headers', async () => {
+  await withBudgetTestServer({}, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const sha = 'b'.repeat(40);
+    const resp = await fetch(`${base}/api/media/owner/repo/${sha}`, {
+      headers: { Cookie: makeCookie('cacheUser') },
     });
-    assert.equal(m2.status, 200);
-    assert.equal(m2.headers.get('x-lumestead-budget-notice'), 'exceeded-100pct');
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get('cache-control'), 'no-store, no-cache, must-revalidate, private');
+    assert.equal(resp.headers.get('pragma'), 'no-cache');
+  });
+});
 
-    // Now BOTH /api/github/* and /api/media/* are disabled at 100%
-    const blockedGh = await fetch(`${base2}/api/github/user/installations`, {
-      headers: { Cookie: cookieA },
-    });
+test('Monthly budget emits 80% warning notice header and /auth/session warning status', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 1000, dailyIpBytes: 2000, dailyUserBytes: 2000 }, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const sha = 'c'.repeat(40);
+    const c = makeCookie('warnUser');
+
+    const first = await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: c } });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get('x-lumestead-budget-notice'), null);
+
+    const second = await fetch(`${base}/api/github/user/installations`, { headers: { Cookie: c } });
+    assert.equal(second.status, 200);
+    assert.equal(second.headers.get('x-lumestead-budget-notice'), 'warning-80pct');
+
+    const sess = await fetch(`${base}/auth/session`, { headers: { Cookie: c } });
+    const sessJson = await sess.json();
+    assert.equal(sessJson.budget.status, 'warning');
+    assert.equal(sessJson.budget.month, '2026-12');
+  });
+});
+
+test('Monthly budget counter persists atomically across server restarts via USAGE_STATE_PATH', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 1000, dailyIpBytes: 2000, dailyUserBytes: 2000 }, async ({ openServer, makeCookie }) => {
+    const s1 = await openServer();
+    const sha = 'd'.repeat(40);
+    await fetch(`${s1.base}/api/media/owner/repo/${sha}`, { headers: { Cookie: makeCookie('u1') } });
+    await fetch(`${s1.base}/api/github/user`, { headers: { Cookie: makeCookie('u2') } });
+    s1.server.close();
+
+    const s2 = await openServer();
+    const sess = await fetch(`${s2.base}/auth/session`, { headers: { Cookie: makeCookie('u2') } });
+    const sessJson = await sess.json();
+    assert.equal(sessJson.budget.status, 'warning');
+    assert.ok(sessJson.budget.usedBytes >= 800);
+  });
+});
+
+test('Monthly budget at 100% disables proxy and media endpoints and serves download page', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 800, dailyIpBytes: 2000, dailyUserBytes: 2000 }, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const sha = 'e'.repeat(40);
+    const c = makeCookie('limitUser');
+
+    await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: c } });
+    const over = await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: c } });
+    assert.equal(over.status, 200);
+    assert.equal(over.headers.get('x-lumestead-budget-notice'), 'exceeded-100pct');
+
+    const blockedGh = await fetch(`${base}/api/github/user/installations`, { headers: { Cookie: c } });
     assert.equal(blockedGh.status, 503);
     const blockedGhJson = await blockedGh.json();
     assert.equal(blockedGhJson.error, 'monthly_budget_exceeded');
     assert.equal(blockedGhJson.message, 'Demo limit reached this month. Download the app');
 
-    const blockedMedia = await fetch(`${base2}/api/media/owner/repo/${sha}`, {
-      headers: { Cookie: cookieA },
-    });
+    const blockedMedia = await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: c } });
     assert.equal(blockedMedia.status, 503);
 
-    // Friendly HTML page on /limit & browser HTML Accept header includes message & download links
-    const limitPage = await fetch(`${base2}/limit`);
+    const limitPage = await fetch(`${base}/limit`);
     assert.equal(limitPage.status, 503);
     const html = await limitPage.text();
     assert.equal(html.includes('Demo limit reached this month. Download the app'), true);
     assert.equal(html.includes('Download Windows Installer'), true);
     assert.equal(html.includes('Download Android APK'), true);
+  });
+});
 
-    // Calendar month rollover resets monthly counter cleanly
-    fakeNow = Date.UTC(2027, 0, 1, 0, 5, 0); // 2027-01-01
-    const cookieA2 = `lumestead_session=${encodeURIComponent(
-      sealSessionCookie({ accessToken: ['ghu', 'userA_token_123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
-    )}`;
-    const afterRoll = await fetch(`${base2}/auth/session`, { headers: { Cookie: cookieA2 } });
-    const afterRollJson = await afterRoll.json();
-    assert.equal(afterRollJson.budget.month, '2027-01');
-    assert.equal(afterRollJson.budget.usedBytes, 0);
-    assert.equal(afterRollJson.budget.status, 'ok');
+test('Monthly budget resets counter cleanly on UTC calendar month rollover', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 800, dailyIpBytes: 2000, dailyUserBytes: 2000 }, async ({ openServer, makeCookie, setNow }) => {
+    const { base } = await openServer();
+    const sha = 'f'.repeat(40);
+    await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: makeCookie('r1') } });
+    await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: makeCookie('r1') } });
 
-    // Per-user daily cap (600B) enforcement
-    await fetch(`${base2}/api/github/user/installations`, { headers: { Cookie: cookieA2 } }); // ~369B
-    await fetch(`${base2}/api/github/user/installations`, { headers: { Cookie: cookieA2 } }); // ~738B (>600B userA, <800B IP)
-    const userBlocked = await fetch(`${base2}/api/github/user`, { headers: { Cookie: cookieA2 } });
-    assert.equal(userBlocked.status, 429);
-    const userBlockedJson = await userBlocked.json();
-    assert.equal(userBlockedJson.error, 'daily_quota_exceeded');
-    assert.equal(userBlockedJson.scope, 'user');
+    const preRoll = await (await fetch(`${base}/auth/session`, { headers: { Cookie: makeCookie('r1') } })).json();
+    assert.equal(preRoll.budget.status, 'exceeded');
 
-    // Roll to fresh month (2027-02-01) so monthly cap doesn't trigger before IP daily cap (900B)
-    fakeNow = Date.UTC(2027, 1, 1, 0, 5, 0);
-    const cookieB2 = `lumestead_session=${encodeURIComponent(
-      sealSessionCookie({ accessToken: ['ghu', 'userB_token_123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
-    )}`;
-    const cookieC2 = `lumestead_session=${encodeURIComponent(
-      sealSessionCookie({ accessToken: ['ghu', 'userC_token_123456'].join('_'), exp: fakeNow + 3600_000 }, secret),
-    )}`;
-    await fetch(`${base2}/api/media/owner/repo/${sha}`, { headers: { Cookie: cookieB2 } }); // 450B (<600B userB)
-    await fetch(`${base2}/api/media/owner/repo/${sha}`, { headers: { Cookie: cookieC2 } }); // +450B = 900B (>=900B IP, <600B userC, <1000B monthly)
-    const ipBlocked = await fetch(`${base2}/api/github/user`, { headers: { Cookie: cookieC2 } });
-    assert.equal(ipBlocked.status, 429);
-    const ipBlockedJson = await ipBlocked.json();
-    assert.equal(ipBlockedJson.error, 'daily_quota_exceeded');
-    assert.equal(ipBlockedJson.scope, 'ip');
-  } finally {
-    s2.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-  assert.ok(buildLimitReachedHtml('https://github.com/lumestead/lumestead/releases').includes('Download the app'));
+    setNow(Date.UTC(2027, 0, 1, 0, 5, 0));
+    const postRoll = await (await fetch(`${base}/auth/session`, { headers: { Cookie: makeCookie('r1') } })).json();
+    assert.equal(postRoll.budget.month, '2027-01');
+    assert.equal(postRoll.budget.usedBytes, 0);
+    assert.equal(postRoll.budget.status, 'ok');
+  });
+});
+
+test('Per-user daily quota enforces 429 scope user independently of monthly cap', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 5000, dailyIpBytes: 2000, dailyUserBytes: 600 }, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const c = makeCookie('dailyUser');
+    await fetch(`${base}/api/github/user/installations`, { headers: { Cookie: c } });
+    await fetch(`${base}/api/github/user/installations`, { headers: { Cookie: c } });
+
+    const blocked = await fetch(`${base}/api/github/user`, { headers: { Cookie: c } });
+    assert.equal(blocked.status, 429);
+    const body = await blocked.json();
+    assert.equal(body.error, 'daily_quota_exceeded');
+    assert.equal(body.scope, 'user');
+  });
+});
+
+test('Per-IP daily quota enforces 429 scope ip across multiple signed-in users', async () => {
+  await withBudgetTestServer({ demoMonthlyBytes: 5000, dailyIpBytes: 850, dailyUserBytes: 600 }, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const sha = '1'.repeat(40);
+    await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: makeCookie('ipUserA') } });
+    await fetch(`${base}/api/media/owner/repo/${sha}`, { headers: { Cookie: makeCookie('ipUserB') } });
+
+    const blocked = await fetch(`${base}/api/github/user`, { headers: { Cookie: makeCookie('ipUserB') } });
+    assert.equal(blocked.status, 429);
+    const body = await blocked.json();
+    assert.equal(body.error, 'daily_quota_exceeded');
+    assert.equal(body.scope, 'ip');
+  });
+});
+
+test('Oversized media blob exceeds PREVIEW_MAX_THUMB_BYTES and returns 413', async () => {
+  await withBudgetTestServer({ maxThumbBytes: 500, blobBytes: 650, demoMonthlyBytes: 5000, dailyIpBytes: 2000, dailyUserBytes: 2000 }, async ({ openServer, makeCookie }) => {
+    const { base } = await openServer();
+    const sha = '2'.repeat(40);
+    const resp = await fetch(`${base}/api/media/owner/repo/${sha}`, {
+      headers: { Cookie: makeCookie('bigBlobUser') },
+    });
+    assert.equal(resp.status, 413);
+  });
 });
