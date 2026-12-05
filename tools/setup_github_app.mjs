@@ -18,7 +18,9 @@ import { fileURLToPath } from 'node:url';
 import {
   buildAppManifest,
   persistConvertedApp,
+  resolveProductionOrigin,
   resolveSetupMode,
+  validateAppManifest,
 } from './lib/setup_manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,13 +40,19 @@ function openBrowser(url) {
 const args = process.argv.slice(2);
 const mode = resolveSetupMode(args);
 const isManagement = mode === 'management';
+const isProduction = mode === 'production';
 const suffixArg = args.find((a) => a.startsWith('--name='))?.slice(7);
 const defaultSuffix = crypto.randomBytes(2).toString('hex');
 const initialAppName =
   suffixArg ||
-  (isManagement ? `Lumestead Management ${defaultSuffix}` : `Lumestead Read-Only ${defaultSuffix}`);
+  (isManagement
+    ? `Lumestead Management ${defaultSuffix}`
+    : isProduction
+      ? `Lumestead ${defaultSuffix}`
+      : `Lumestead Read-Only ${defaultSuffix}`);
 const webAuthPort = Number(process.env.PORT || 8787);
 const webOrigin = process.env.ALLOWED_WEB_ORIGIN || 'http://localhost:8080';
+const productionOrigin = isProduction ? resolveProductionOrigin({ args, rootDir: ROOT }) : '';
 
 let finished = false;
 const expectedState = crypto.randomBytes(16).toString('hex');
@@ -55,7 +63,13 @@ const server = http.createServer(async (req, res) => {
   if (reqUrl.pathname === '/') {
     const port = server.address().port;
     const chosenName = reqUrl.searchParams.get('name') || initialAppName;
-    const manifest = buildAppManifest({ chosenName, mode, port, webAuthPort });
+    const manifest = buildAppManifest({ chosenName, mode, port, webAuthPort, productionOrigin });
+    const check = validateAppManifest(manifest);
+    if (!check.valid) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(`Invalid GitHub App manifest:\n- ${check.errors.join('\n- ')}`);
+      return;
+    }
 
     const manifestEscaped = JSON.stringify(manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
     const safeName = chosenName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
@@ -165,6 +179,23 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address();
+  try {
+    const manifest = buildAppManifest({
+      chosenName: initialAppName,
+      mode,
+      port,
+      webAuthPort,
+      productionOrigin,
+    });
+    const validation = validateAppManifest(manifest);
+    if (!validation.valid) {
+      throw new Error(`Invalid GitHub App manifest:\n- ${validation.errors.join('\n- ')}`);
+    }
+  } catch (err) {
+    process.stderr.write(`${err.message}\n`);
+    server.close(() => process.exit(1));
+    return;
+  }
   const localUrl = `http://127.0.0.1:${port}/`;
   process.stdout.write(`Manifest setup server (${mode}) listening at ${localUrl}\n`);
   process.stdout.write('Opening browser to start GitHub App creation (Ctrl+C to cancel)...\n');

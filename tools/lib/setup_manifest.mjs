@@ -20,29 +20,157 @@ export function writeEnvMap(filePath, entries) {
   fs.writeFileSync(filePath, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 });
 }
 
+export const VALID_SETUP_MODES = ['readonly', 'management', 'production'];
+
 export function resolveSetupMode(args) {
+  let raw = '';
   const idx = args.indexOf('--mode');
   if (idx !== -1 && args[idx + 1]) {
-    const v = args[idx + 1].trim().toLowerCase();
-    return v === 'management' ? 'management' : 'readonly';
+    raw = args[idx + 1].trim().toLowerCase();
+  } else {
+    const eq = args.find((a) => a.startsWith('--mode='));
+    if (eq) raw = eq.slice('--mode='.length).trim().toLowerCase();
   }
-  const eq = args.find((a) => a.startsWith('--mode='));
-  if (eq) {
-    const v = eq.slice('--mode='.length).trim().toLowerCase();
-    return v === 'management' ? 'management' : 'readonly';
-  }
+  if (raw === 'management') return 'management';
+  if (raw === 'production' || raw === 'prod') return 'production';
   return 'readonly';
 }
 
-export function buildAppManifest({ chosenName, mode, port, webAuthPort }) {
+export function resolveProductionOrigin({ args = [], env = process.env, rootDir } = {}) {
+  const domainArg = args.find((a) => a.startsWith('--domain='))?.slice('--domain='.length)?.trim();
+  const originArg = args.find((a) => a.startsWith('--origin='))?.slice('--origin='.length)?.trim();
+  const fileEnv = rootDir ? parseEnvFile(path.join(rootDir, '.env.local')) : {};
+  const candidate =
+    originArg ||
+    domainArg ||
+    env.LUMESTEAD_PRODUCTION_ORIGIN ||
+    env.LUMESTEAD_PRODUCTION_DOMAIN ||
+    env.ALLOWED_WEB_ORIGIN ||
+    fileEnv.LUMESTEAD_PRODUCTION_ORIGIN ||
+    fileEnv.LUMESTEAD_PRODUCTION_DOMAIN ||
+    fileEnv.ALLOWED_WEB_ORIGIN ||
+    '';
+  const clean = candidate.trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `https://${clean}`;
+}
+
+function isValidHttpUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function validateAppManifest(manifest) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    return { valid: false, errors: ['manifest must be a JSON object'] };
+  }
+  if (typeof manifest.name !== 'string' || !manifest.name.trim()) {
+    errors.push('name: non-empty string is required');
+  }
+  if (!isValidHttpUrl(manifest.url)) {
+    errors.push('url: valid http(s) homepage URL is required');
+  }
+  if (!isValidHttpUrl(manifest.redirect_url)) {
+    errors.push('redirect_url: valid http(s) manifest redirect_url is required');
+  }
+  if (!Array.isArray(manifest.callback_urls) || manifest.callback_urls.length === 0) {
+    errors.push('callback_urls: non-empty array with at least 1 OAuth callback URL is required');
+  } else {
+    if (manifest.callback_urls.length > 10) {
+      errors.push('callback_urls: maximum 10 callback URLs allowed by GitHub');
+    }
+    for (const u of manifest.callback_urls) {
+      if (!isValidHttpUrl(u)) {
+        errors.push(`callback_urls: invalid URL "${u}"`);
+      }
+    }
+  }
+  if (typeof manifest.public !== 'boolean') {
+    errors.push('public: boolean is required');
+  }
+  if (
+    !manifest.default_permissions ||
+    typeof manifest.default_permissions !== 'object' ||
+    Array.isArray(manifest.default_permissions)
+  ) {
+    errors.push('default_permissions: object is required');
+  } else {
+    if (manifest.default_permissions.metadata !== 'read') {
+      errors.push('default_permissions.metadata: must be "read"');
+    }
+    if (!['read', 'write'].includes(manifest.default_permissions.contents)) {
+      errors.push('default_permissions.contents: must be "read" or "write"');
+    }
+  }
+  if (!Array.isArray(manifest.default_events)) {
+    errors.push('default_events: array is required');
+  }
+  if (manifest.hook_attributes !== undefined) {
+    if (
+      !manifest.hook_attributes ||
+      typeof manifest.hook_attributes !== 'object' ||
+      !isValidHttpUrl(manifest.hook_attributes.url) ||
+      typeof manifest.hook_attributes.active !== 'boolean'
+    ) {
+      errors.push('hook_attributes: must specify { url: http(s) URL, active: boolean }');
+    }
+  } else {
+    errors.push('hook_attributes: { url, active } object is required');
+  }
+  if (typeof manifest.request_oauth_on_install !== 'boolean') {
+    errors.push('request_oauth_on_install: boolean is required');
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+export function buildAppManifest({
+  chosenName,
+  mode,
+  port,
+  webAuthPort = 8787,
+  productionOrigin = '',
+}) {
   const isManagement = mode === 'management';
-  return {
+  const isProduction = mode === 'production';
+
+  let callbackUrls;
+  let homepageUrl = 'https://github.com/lumestead';
+  let hookUrl = `http://localhost:${port}/webhook`;
+
+  if (isProduction) {
+    const cleanOrigin = String(productionOrigin || '').trim().replace(/\/+$/, '');
+    if (!isValidHttpUrl(cleanOrigin) || /localhost|127\.0\.0\.1/i.test(cleanOrigin)) {
+      throw new Error(
+        'Production manifest requires a public web domain/origin (pass --domain=<your-domain> or set LUMESTEAD_PRODUCTION_DOMAIN / ALLOWED_WEB_ORIGIN to an https:// URL).',
+      );
+    }
+    homepageUrl = cleanOrigin;
+    callbackUrls = [`${cleanOrigin}/auth/callback`];
+    hookUrl = `${cleanOrigin}/webhook`;
+  } else if (isManagement) {
+    // Native Management app uses Device Flow + local loopback callback placeholder required by GitHub Manifests.
+    callbackUrls = [`http://localhost:${port}/oauth/callback`];
+  } else {
+    callbackUrls = [`http://localhost:${webAuthPort}/auth/callback`];
+  }
+
+  const manifest = {
     name: chosenName,
-    url: 'https://github.com/lumestead',
+    url: homepageUrl,
+    hook_attributes: {
+      url: hookUrl,
+      active: false,
+    },
     redirect_url: `http://127.0.0.1:${port}/callback`,
-    // Management app is strictly native Device Flow; only Read-Only serves hosted web OAuth callbacks.
-    ...(isManagement ? {} : { callback_urls: [`http://localhost:${webAuthPort}/auth/callback`] }),
-    public: false,
+    callback_urls: callbackUrls,
+    public: isProduction,
     default_permissions: {
       metadata: 'read',
       contents: isManagement ? 'write' : 'read',
@@ -50,6 +178,12 @@ export function buildAppManifest({ chosenName, mode, port, webAuthPort }) {
     default_events: [],
     request_oauth_on_install: true,
   };
+
+  const validation = validateAppManifest(manifest);
+  if (!validation.valid) {
+    throw new Error(`Invalid GitHub App manifest:\n- ${validation.errors.join('\n- ')}`);
+  }
+  return manifest;
 }
 
 export function persistConvertedApp({ rootDir, mode, data, webAuthPort, webOrigin }) {
