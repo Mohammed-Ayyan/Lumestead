@@ -27,11 +27,17 @@ switch ($Command) {
   }
   "check" {
     python tools/secret_scan.py --history
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     dart format --output=none --set-exit-if-changed lib test spikes
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     flutter analyze --fatal-infos
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     flutter test
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     node --test tools/test/setup_github_app.test.mjs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     node --test services/web_auth/test/security.test.mjs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
   "web-auth" {
     if (Test-Path "env/web_auth.local.env") {
