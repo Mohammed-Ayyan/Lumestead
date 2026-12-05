@@ -23,6 +23,8 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test spikes integration_test
       - run: flutter analyze --fatal-infos
       - run: flutter test
+      - name: Verify native code never references Lumestead backend
+        run: flutter test test/security/native_no_lumestead_backend_test.dart
 
   web-auth-security-tests:
     runs-on: ubuntu-latest
@@ -74,19 +76,3 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter build apk --release --dart-define-from-file=env/flutter.official.json
-
-  build-ios-unsigned:
-    needs: analyze-and-test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Secret scan across working tree and history
-        run: python3 tools/secret_scan.py --history
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.50.1"
-          channel: stable
-      - run: flutter pub get
-      - run: flutter build ios --no-codesign --dart-define-from-file=env/flutter.official.json

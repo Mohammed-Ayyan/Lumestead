@@ -99,6 +99,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final activeRepo = ref.watch(activeRepositoryProvider);
     final capabilities = ref.watch(storageProvider).capabilities;
     final authState = ref.watch(authControllerProvider);
+    final isPublicDemo = ref.watch(publicDemoModeProvider);
     const isHostedWeb = AppConfig.isHostedPreviewMode && kIsWeb;
     final managementAuth = isHostedWeb
         ? const AuthState.unauthenticated()
@@ -126,13 +127,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 title: 'GitHub Account & Connection',
                 children: [
                   _SettingsTile(
-                    title: 'Signed-in Account',
-                    subtitle: authState.isAuthenticated
+                    title: isPublicDemo
+                        ? 'Public Demo Mode'
+                        : 'Signed-in Account',
+                    subtitle: isPublicDemo
+                        ? 'Browsing public CC0 repository `${AppConfig.demoRepoFullName}` directly from GitHub (zero login, zero proxy traffic).'
+                        : authState.isAuthenticated
                         ? '@${authState.accountLogin ?? 'connected'}${authState.accountName != null ? ' (${authState.accountName})' : ''}'
                         : authState.status == AuthStatus.reauthRequired
                         ? 'Session expired or revoked — click Sign in again to keep your repository & cache'
                         : 'Not signed in',
-                    trailing: authState.isAuthenticated
+                    trailing: isPublicDemo
+                        ? LumesteadButton(
+                            label: 'Exit Demo / Sign in',
+                            variant: LumesteadButtonVariant.secondary,
+                            onPressed: () {
+                              ref
+                                  .read(publicDemoModeProvider.notifier)
+                                  .exitDemo();
+                              context.go('/onboarding');
+                            },
+                          )
+                        : authState.isAuthenticated
                         ? LumesteadButton(
                             label: 'Disconnect',
                             variant: LumesteadButtonVariant.danger,
@@ -173,7 +189,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   if (isHostedWeb)
                     const _SettingsTile(
                       title: 'Hosted Web Preview Is Read-Only',
-                      subtitle: 'Uploads, albums, renames, and deletions are disabled on the hosted web app. Install Lumestead on Windows, Android, or iOS to edit repositories.',
+                      subtitle: 'Uploads, albums, renames, and deletions are disabled on the hosted web app. Install Lumestead on Windows or Android to edit repositories.',
                     )
                   else
                     _SettingsTile(

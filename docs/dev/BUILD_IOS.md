@@ -1,6 +1,7 @@
-# Building & Configuring Lumestead for iOS (`BUILD_IOS.md`)
+# iOS Target (`BUILD_IOS.md`)
 
-> **Status:** Configured & statically audited (`Configured, not built` on Windows host). Unsigned compilation runs on `macos-latest` via `.github/workflows/ci.yml` (`build-ios-unsigned`).
+> **Status: Not planned (out of scope).**
+> Lumestead targets **Windows 10/11**, **Android**, and the **read-only Hosted Web Preview**. iOS builds and CI workflows (`build-ios-unsigned`) have been removed from support; the `ios/` directory is kept dormant in the repository without active maintenance or App Store distribution plans.
 
 ## Prerequisites (macOS / CI)
 - Xcode 16+ & CocoaPods on macOS (`macos-latest` runner in GitHub Actions)

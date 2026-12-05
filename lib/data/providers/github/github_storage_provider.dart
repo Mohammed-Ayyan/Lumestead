@@ -91,12 +91,16 @@ class GitHubStorageProvider implements StorageProvider {
     required this._tokenProvider,
     this.readOnlyPreview = false,
     this.hostedBrokerUrl = '',
+    this.isPublicDemo = false,
+    this.publicDemoRepoFullName = AppConfig.demoRepoFullName,
+    this.publicDemoBranch = AppConfig.demoRepoBranch,
     this.actorId = 'lumestead-client',
     this.rateLimitPolicy = const RateLimitPolicy(),
     this.localDb,
     LocalThumbCache? thumbCache,
     PureDartMediaDecoder? decoder,
     this.onAuthInvalidated,
+    this.onBudgetSignal,
   }) : thumbCache = thumbCache ?? createLocalThumbCache(),
        decoder = decoder ?? const PureDartMediaDecoder();
 
@@ -104,12 +108,16 @@ class GitHubStorageProvider implements StorageProvider {
   final Future<String?> Function() _tokenProvider;
   final bool readOnlyPreview;
   final String hostedBrokerUrl;
+  final bool isPublicDemo;
+  final String publicDemoRepoFullName;
+  final String publicDemoBranch;
   final String actorId;
   final RateLimitPolicy rateLimitPolicy;
   final LumesteadLocalDatabase? localDb;
   final LocalThumbCache thumbCache;
   final PureDartMediaDecoder decoder;
   final VoidCallback? onAuthInvalidated;
+  final void Function(String status, {String? downloadUrl})? onBudgetSignal;
 
   final Map<String, String> _etagCache = {};
   final Map<String, LibrarySnapshot> _snapshotCache = {};
@@ -117,9 +125,14 @@ class GitHubStorageProvider implements StorageProvider {
   final Set<String> _schemaLockedRepos = {};
   final ValueNotifier<RateLimitStatus?> rateLimitNotifier = ValueNotifier(null);
 
+  bool get _useBroker =>
+      !isPublicDemo &&
+      readOnlyPreview &&
+      hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '').isNotEmpty;
+
   String get _apiBase {
     final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
-    if (readOnlyPreview && cleanBroker.isNotEmpty) {
+    if (_useBroker) {
       return '$cleanBroker/api/github';
     }
     return 'https://api.github.com';
@@ -236,6 +249,38 @@ class GitHubStorageProvider implements StorageProvider {
   /// Lumestead GitHub App installations (`/user/installations` -> `{id}/repositories`).
   @override
   Future<List<RepositoryDescriptor>> listRepositories() async {
+    if (isPublicDemo) {
+      final parts = publicDemoRepoFullName
+          .split('/')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList(growable: false);
+      if (parts.length != 2) {
+        throw GitHubStorageException(
+          400,
+          'Invalid public demo repository name.',
+        );
+      }
+      final resp = await _requestJson(
+        method: 'GET',
+        path: '/repos/${parts[0]}/${parts[1]}',
+      );
+      final map = resp.jsonBody as Map<String, dynamic>;
+      final ownerObj = map['owner'] as Map<String, dynamic>?;
+      final isPrivate = map['private'] as bool? ?? false;
+      final sizeKb = (map['size'] as num?)?.toInt() ?? 0;
+      final repo = RepositoryDescriptor(
+        id: '${map['id'] ?? parts.join('/')}',
+        owner: ownerObj?['login'] as String? ?? parts[0],
+        name: map['name'] as String? ?? parts[1],
+        defaultBranch: map['default_branch'] as String? ?? publicDemoBranch,
+        visibility: isPrivate
+            ? RepositoryVisibility.privateRepo
+            : RepositoryVisibility.publicRepo,
+        approxSizeBytes: sizeKb * 1024,
+      );
+      return [repo];
+    }
     try {
       final inspection = await inspectInstallations();
       return inspection.repositories;
@@ -628,6 +673,31 @@ class GitHubStorageProvider implements StorageProvider {
       return cached;
     }
 
+    if (isPublicDemo) {
+      final branch = repo.defaultBranch.isNotEmpty
+          ? repo.defaultBranch
+          : publicDemoBranch;
+      final encodedPath = item.path
+          .split('/')
+          .where((s) => s.isNotEmpty)
+          .map(Uri.encodeComponent)
+          .join('/');
+      final rawUrl = Uri.parse(
+        'https://raw.githubusercontent.com/${repo.owner}/${repo.name}/$branch/$encodedPath',
+      );
+      // CORS simple GET directly from GitHub with zero Lumestead proxy bytes.
+      final resp = await _transport.send(
+        method: 'GET',
+        url: rawUrl,
+        headers: const <String, String>{},
+      );
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw GitHubStorageException(resp.statusCode, resp.bodyText);
+      }
+      await thumbCache.put(item.blobSha, 0, resp.bodyBytes);
+      return resp.bodyBytes;
+    }
+
     final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
     if (readOnlyPreview && cleanBroker.isNotEmpty) {
       final resp = await _sendWithRateLimit(
@@ -718,6 +788,22 @@ class GitHubStorageProvider implements StorageProvider {
     required RepositoryDescriptor repo,
     required MediaItem item,
   }) async {
+    if (isPublicDemo) {
+      final branch = repo.defaultBranch.isNotEmpty
+          ? repo.defaultBranch
+          : publicDemoBranch;
+      final encodedPath = item.path
+          .split('/')
+          .where((s) => s.isNotEmpty)
+          .map(Uri.encodeComponent)
+          .join('/');
+      return (
+        uri: Uri.parse(
+          'https://raw.githubusercontent.com/${repo.owner}/${repo.name}/$branch/$encodedPath',
+        ),
+        headers: const <String, String>{},
+      );
+    }
     final cleanBroker = hostedBrokerUrl.replaceFirst(RegExp(r'/+$'), '');
     if (readOnlyPreview && cleanBroker.isNotEmpty) {
       return (
@@ -1479,11 +1565,11 @@ class GitHubStorageProvider implements StorageProvider {
     Object? body,
   }) async {
     for (var attempt = 0; attempt < rateLimitPolicy.maxAttempts; attempt++) {
-      final token = await _tokenProvider();
+      final token = isPublicDemo ? null : await _tokenProvider();
       final headers = <String, String>{
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        if (!readOnlyPreview && token != null && token.isNotEmpty)
+        if (!_useBroker && !isPublicDemo && token != null && token.isNotEmpty)
           'Authorization': 'Bearer $token',
         if (body != null) 'Content-Type': 'application/json',
         ...extraHeaders,
@@ -1494,6 +1580,25 @@ class GitHubStorageProvider implements StorageProvider {
         headers: headers,
         body: body != null ? jsonEncode(body) : null,
       );
+
+      final budgetHeader = (resp.headers['x-lumestead-budget-notice'] ?? '')
+          .trim();
+      if (budgetHeader == 'warning-80pct') {
+        onBudgetSignal?.call('warning');
+      } else if (budgetHeader == 'exceeded-100pct') {
+        onBudgetSignal?.call('exceeded');
+      }
+      if (resp.statusCode == 503 &&
+          resp.bodyText.contains('monthly_budget_exceeded')) {
+        String? dlUrl;
+        try {
+          final parsed = resp.jsonBody;
+          if (parsed is Map<String, dynamic>) {
+            dlUrl = parsed['downloadUrl'] as String?;
+          }
+        } catch (_) {}
+        onBudgetSignal?.call('exceeded', downloadUrl: dlUrl);
+      }
 
       final rlLimit = int.tryParse(resp.headers['x-ratelimit-limit'] ?? '');
       final rlRemaining = int.tryParse(

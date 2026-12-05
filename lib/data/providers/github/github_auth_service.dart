@@ -1,9 +1,53 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/logging/sensitive_redactor.dart';
 import '../../../platform/secure_storage/secure_storage_adapter.dart';
 import 'github_storage_provider.dart';
+
+class HostedBudgetStatus {
+  const HostedBudgetStatus({
+    required this.status,
+    required this.usedBytes,
+    required this.limitBytes,
+    required this.ratio,
+    required this.month,
+    required this.downloadUrl,
+  });
+
+  final String status; // 'ok' | 'warning' | 'exceeded'
+  final int usedBytes;
+  final int limitBytes;
+  final double ratio;
+  final String month;
+  final String downloadUrl;
+
+  bool get isWarning => status == 'warning';
+  bool get isExceeded => status == 'exceeded';
+
+  static HostedBudgetStatus? fromJson(dynamic raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final status = raw['status'] as String?;
+    if (status == null) return null;
+    return HostedBudgetStatus(
+      status: status,
+      usedBytes: (raw['usedBytes'] as num?)?.toInt() ?? 0,
+      limitBytes: (raw['limitBytes'] as num?)?.toInt() ?? 0,
+      ratio: (raw['ratio'] as num?)?.toDouble() ?? 0,
+      month: raw['month'] as String? ?? '',
+      downloadUrl:
+          raw['downloadUrl'] as String? ?? AppConfig.releasesDownloadUrl,
+    );
+  }
+}
+
+class HostedSessionResult {
+  const HostedSessionResult({required this.authenticated, this.budget});
+
+  final bool authenticated;
+  final HostedBudgetStatus? budget;
+}
 
 class AuthSessionTokens {
   const AuthSessionTokens({
@@ -348,18 +392,61 @@ class GitHubAuthService {
     );
   }
 
-  /// Checks Hosted Web Preview session via `services/web_auth` HTTP-only cookie.
-  Future<bool> checkHostedSession(String brokerBaseUrl) async {
-    if (brokerBaseUrl.trim().isEmpty) return false;
+  /// Checks Hosted Web Preview session & monthly proxy budget via `services/web_auth`.
+  Future<HostedSessionResult> checkHostedSessionDetailed(
+    String brokerBaseUrl,
+  ) async {
+    if (brokerBaseUrl.trim().isEmpty) {
+      return const HostedSessionResult(authenticated: false);
+    }
     final clean = brokerBaseUrl.replaceFirst(RegExp(r'/+$'), '');
     final resp = await _transport.send(
       method: 'GET',
       url: Uri.parse('$clean/auth/session'),
       headers: const {'Accept': 'application/json'},
     );
-    if (resp.statusCode != 200) return false;
-    final map = resp.jsonBody as Map<String, dynamic>;
-    return map['authenticated'] == true;
+    final notice = resp.headers['x-lumestead-budget-notice'] ?? '';
+    Map<String, dynamic>? map;
+    try {
+      final decoded = resp.jsonBody;
+      if (decoded is Map<String, dynamic>) map = decoded;
+    } catch (_) {}
+
+    HostedBudgetStatus? budget = HostedBudgetStatus.fromJson(map?['budget']);
+    if (budget == null && resp.statusCode == 503) {
+      budget = HostedBudgetStatus(
+        status: 'exceeded',
+        usedBytes: 0,
+        limitBytes: 0,
+        ratio: 1.0,
+        month: '',
+        downloadUrl:
+            (map?['downloadUrl'] as String?) ?? AppConfig.releasesDownloadUrl,
+      );
+    } else if (budget == null && notice == 'warning-80pct') {
+      budget = const HostedBudgetStatus(
+        status: 'warning',
+        usedBytes: 0,
+        limitBytes: 0,
+        ratio: 0.8,
+        month: '',
+        downloadUrl: AppConfig.releasesDownloadUrl,
+      );
+    }
+
+    if (resp.statusCode != 200) {
+      return HostedSessionResult(authenticated: false, budget: budget);
+    }
+    return HostedSessionResult(
+      authenticated: map?['authenticated'] == true,
+      budget: budget,
+    );
+  }
+
+  /// Checks Hosted Web Preview session via `services/web_auth` HTTP-only cookie.
+  Future<bool> checkHostedSession(String brokerBaseUrl) async {
+    final result = await checkHostedSessionDetailed(brokerBaseUrl);
+    return result.authenticated;
   }
 
   Future<void> logoutHostedSession(String brokerBaseUrl) async {

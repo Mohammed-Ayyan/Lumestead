@@ -27,7 +27,7 @@ By default Lumestead connects with **read-only** permission so browsing cannot t
 2. Sign in to the separate **Lumestead Management** GitHub App (grants only repository **Contents: write** + **Metadata: read**).
 3. To return to read-only browsing at any time without losing your signed-in library, click **Disable editing** in Settings.
 
-> **Note:** The hosted web preview stays strictly read-only. Install the Windows, Android, or iOS app to enable uploads and repository edits.
+> **Note:** The hosted web preview stays strictly read-only. Install the Windows or Android app to enable uploads and repository edits (iOS is not planned).
 
 ## Step 5 — Search, Upload & Safety Defaults
 

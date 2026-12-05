@@ -78,9 +78,65 @@ final localDatabaseProvider = Provider<LumesteadLocalDatabase>((ref) {
   return db;
 });
 
+class HostedBudgetNotifier extends Notifier<HostedBudgetStatus?> {
+  @override
+  HostedBudgetStatus? build() => null;
+
+  void setBudget(HostedBudgetStatus? budget) => state = budget;
+
+  void applySignal(String status, {String? downloadUrl}) {
+    if (status != 'warning' && status != 'exceeded') return;
+    final prev = state;
+    if (prev != null && prev.status == 'exceeded' && status == 'warning') {
+      return;
+    }
+    state = HostedBudgetStatus(
+      status: status,
+      usedBytes: prev?.usedBytes ?? 0,
+      limitBytes: prev?.limitBytes ?? 0,
+      ratio: status == 'exceeded' ? 1.0 : (prev?.ratio ?? 0.8),
+      month: prev?.month ?? '',
+      downloadUrl:
+          downloadUrl ?? prev?.downloadUrl ?? AppConfig.releasesDownloadUrl,
+    );
+  }
+}
+
+final hostedBudgetProvider =
+    NotifierProvider<HostedBudgetNotifier, HostedBudgetStatus?>(
+      HostedBudgetNotifier.new,
+    );
+
+final hostedPreviewUiEnabledProvider = Provider<bool>(
+  (ref) => AppConfig.isHostedPreviewMode && kIsWeb,
+);
+
+class PublicDemoModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void enterDemo() {
+    if (!ref.read(hostedPreviewUiEnabledProvider)) return;
+    state = true;
+    ref.read(selectedRepoOverrideProvider.notifier).clear();
+    ref.read(onboardingCompletedProvider.notifier).complete();
+  }
+
+  void exitDemo() {
+    if (!state) return;
+    state = false;
+    ref.read(selectedRepoOverrideProvider.notifier).clear();
+  }
+}
+
+final publicDemoModeProvider = NotifierProvider<PublicDemoModeNotifier, bool>(
+  PublicDemoModeNotifier.new,
+);
+
 final githubTransportProvider = Provider<GitHubHttpTransport>((ref) {
+  final isPublicDemo = ref.watch(publicDemoModeProvider);
   return DioGitHubHttpTransport(
-    withCredentials: AppConfig.isHostedPreviewMode && kIsWeb,
+    withCredentials: AppConfig.isHostedPreviewMode && kIsWeb && !isPublicDemo,
   );
 });
 
@@ -349,11 +405,16 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> restoreHostedSession() async {
-    final authed = await ref
+    if (!(AppConfig.isHostedPreviewMode && kIsWeb)) return;
+    final result = await ref
         .read(githubAuthServiceProvider)
-        .checkHostedSession(AppConfig.authBrokerUrl);
+        .checkHostedSessionDetailed(AppConfig.authBrokerUrl);
     if (!ref.mounted) return;
-    if (authed) {
+    if (result.budget != null) {
+      ref.read(hostedBudgetProvider.notifier).setBudget(result.budget);
+    }
+    if (result.authenticated) {
+      ref.read(publicDemoModeProvider.notifier).exitDemo();
       state = const AuthState(
         status: AuthStatus.authenticated,
         accountLogin: 'web-preview',
@@ -536,6 +597,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> disconnect() async {
     _pollTimer?.cancel();
+    ref.read(publicDemoModeProvider.notifier).exitDemo();
     if (AppConfig.isHostedPreviewMode && kIsWeb) {
       await ref
           .read(githubAuthServiceProvider)
@@ -596,6 +658,7 @@ final managementAuthControllerProvider =
 /// Root StorageProvider injection point: real [GitHubStorageProvider].
 final storageProvider = Provider<StorageProvider>((ref) {
   const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
+  final isPublicDemo = isHosted && ref.watch(publicDemoModeProvider);
   final mgmtAuth = isHosted
       ? const AuthState.unauthenticated()
       : ref.watch(managementAuthControllerProvider);
@@ -608,9 +671,16 @@ final storageProvider = Provider<StorageProvider>((ref) {
         : ref.read(authControllerProvider.notifier).getAccessToken(),
     // Preserve hosted web read-only enforcement; native editing requires Management Mode session.
     readOnlyPreview: isHosted || !useManagement,
-    hostedBrokerUrl: isHosted ? AppConfig.authBrokerUrl : '',
+    hostedBrokerUrl: (isHosted && !isPublicDemo) ? AppConfig.authBrokerUrl : '',
+    isPublicDemo: isPublicDemo,
     localDb: ref.watch(localDatabaseProvider),
+    onBudgetSignal: (isHosted && !isPublicDemo)
+        ? (status, {downloadUrl}) => ref
+              .read(hostedBudgetProvider.notifier)
+              .applySignal(status, downloadUrl: downloadUrl)
+        : null,
     onAuthInvalidated: () {
+      if (isPublicDemo) return;
       if (useManagement) {
         ref
             .read(managementAuthControllerProvider.notifier)
@@ -905,6 +975,11 @@ final managementInstallationInspectionProvider =
 final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
   ref,
 ) async {
+  const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
+  final isPublicDemo = isHosted && ref.watch(publicDemoModeProvider);
+  if (isPublicDemo) {
+    return ref.watch(storageProvider).listRepositories();
+  }
   final auth = ref.watch(authControllerProvider);
   if (!auth.isAuthenticated) return const [];
   return ref.watch(storageProvider).listRepositories();

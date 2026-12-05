@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/user_facing_error.dart';
+import '../../data/providers/github/github_auth_service.dart';
 import '../../data/providers/github/github_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_app_shell.dart';
@@ -23,6 +24,7 @@ import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_motion.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import 'connect_flow_state.dart';
+import 'hosted_demo_widgets.dart';
 
 /// Guided, resumable onboarding & GitHub connection flow driven by real state
 /// (token present? active installation/repos? repository selected?).
@@ -175,6 +177,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
+  void _startPublicDemo() {
+    ref.read(publicDemoModeProvider.notifier).enterDemo();
+    if (mounted) context.go('/');
+  }
+
+  Future<void> _openAppDownload([String? url]) async {
+    final target = (url != null && url.trim().isNotEmpty)
+        ? url.trim()
+        : AppConfig.releasesDownloadUrl;
+    await _openGithubUrl(Uri.parse(target));
+  }
+
   Future<void> _openInstallPermissions() async {
     final slug = _isManagement
         ? ref.read(managementAppSlugProvider)
@@ -285,6 +299,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final selectedOverride = ref.watch(selectedRepoOverrideProvider);
     final activeRepo = ref.watch(activeRepositoryProvider);
     final onboarded = ref.watch(onboardingCompletedProvider);
+    final isHostedPreview =
+        !_isManagement && ref.watch(hostedPreviewUiEnabledProvider);
+    final hostedBudget = isHostedPreview
+        ? ref.watch(hostedBudgetProvider)
+        : null;
 
     if (inspection != null &&
         inspection.repositories.isNotEmpty &&
@@ -387,6 +406,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           Uri.parse('https://github.com/signup'),
                         ),
                         onContinueToSignIn: _startSignIn,
+                        isHostedPreview: isHostedPreview,
+                        hostedBudget: hostedBudget,
+                        onTryDemo: _startPublicDemo,
+                        onOpenDownload: () =>
+                            _openAppDownload(hostedBudget?.downloadUrl),
                       ),
                       ConnectStep.signIn => _SignInStepView(
                         authState: authState,
@@ -573,12 +597,20 @@ class _AccountWelcomeView extends StatelessWidget {
     required this.onToggleSignupHelp,
     required this.onOpenSignup,
     required this.onContinueToSignIn,
+    this.isHostedPreview = false,
+    this.hostedBudget,
+    this.onTryDemo,
+    this.onOpenDownload,
   });
 
   final bool showSignupHelp;
   final VoidCallback onToggleSignupHelp;
   final VoidCallback onOpenSignup;
   final VoidCallback onContinueToSignIn;
+  final bool isHostedPreview;
+  final HostedBudgetStatus? hostedBudget;
+  final VoidCallback? onTryDemo;
+  final VoidCallback? onOpenDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -627,22 +659,50 @@ class _AccountWelcomeView extends StatelessWidget {
           subtitle: 'Your photos stay untouched in folders inside repositories you control.',
         ),
         const SizedBox(height: LumesteadSpacing.lg),
-        Wrap(
-          spacing: LumesteadSpacing.sm,
-          runSpacing: LumesteadSpacing.sm,
-          children: [
-            LumesteadButton(
-              label: 'Sign in with GitHub',
-              leadingIcon: LumesteadIcons.forward,
-              onPressed: onContinueToSignIn,
+        if (isHostedPreview && hostedBudget != null && hostedBudget!.isExceeded)
+          HostedLimitReachedView(
+            onDownloadApp: onOpenDownload ?? () {},
+            onTryDemo: onTryDemo,
+          )
+        else ...[
+          if (isHostedPreview &&
+              hostedBudget != null &&
+              hostedBudget!.isWarning) ...[
+            HostedBudgetWarningBanner(
+              budget: hostedBudget!,
+              onDownloadApp: onOpenDownload ?? () {},
+              onTryDemo: onTryDemo,
             ),
-            LumesteadButton(
-              label: "I don't have a GitHub account",
-              variant: LumesteadButtonVariant.secondary,
-              onPressed: onToggleSignupHelp,
-            ),
+            const SizedBox(height: LumesteadSpacing.md),
           ],
-        ),
+          Wrap(
+            spacing: LumesteadSpacing.sm,
+            runSpacing: LumesteadSpacing.sm,
+            children: [
+              if (isHostedPreview && onTryDemo != null)
+                LumesteadButton(
+                  label: 'Try the demo',
+                  leadingIcon: LumesteadIcons.publicGlobe,
+                  onPressed: onTryDemo,
+                ),
+              LumesteadButton(
+                label: 'Sign in with GitHub',
+                leadingIcon: LumesteadIcons.forward,
+                variant: isHostedPreview
+                    ? LumesteadButtonVariant.secondary
+                    : LumesteadButtonVariant.primary,
+                onPressed: onContinueToSignIn,
+              ),
+              LumesteadButton(
+                label: "I don't have a GitHub account",
+                variant: isHostedPreview
+                    ? LumesteadButtonVariant.ghost
+                    : LumesteadButtonVariant.secondary,
+                onPressed: onToggleSignupHelp,
+              ),
+            ],
+          ),
+        ],
         if (showSignupHelp) ...[
           const SizedBox(height: LumesteadSpacing.md),
           Container(

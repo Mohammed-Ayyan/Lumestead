@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Centralised provisional branding, bundle identifiers, and environment config.
 ///
 /// Rule A3: All brand strings, package/bundle IDs, and URLs live in this single
@@ -37,14 +39,34 @@ class AppConfig {
     defaultValue: 'lumestead-management',
   );
 
-  static const String authBrokerUrl = String.fromEnvironment(
+  static const String _rawAuthBrokerUrl = String.fromEnvironment(
     'LUMESTEAD_GITHUB_AUTH_BROKER_URL',
     defaultValue: '',
   );
 
+  /// Hosted Web Preview proxy base URL. Always empty on native builds
+  /// (Windows, Android) so native clients never contact any Lumestead server.
+  static String get authBrokerUrl =>
+      (kIsWeb && isHostedPreviewMode) ? _rawAuthBrokerUrl : '';
+
   static const bool isHostedPreviewMode = bool.fromEnvironment(
     'LUMESTEAD_HOSTED_PREVIEW',
     defaultValue: false,
+  );
+
+  static const String demoRepoFullName = String.fromEnvironment(
+    'LUMESTEAD_DEMO_REPO',
+    defaultValue: 'lumestead/lumestead-demo-photos',
+  );
+
+  static const String demoRepoBranch = String.fromEnvironment(
+    'LUMESTEAD_DEMO_BRANCH',
+    defaultValue: 'main',
+  );
+
+  static const String releasesDownloadUrl = String.fromEnvironment(
+    'LUMESTEAD_DOWNLOAD_URL',
+    defaultValue: 'https://github.com/lumestead/lumestead/releases',
   );
 
   static const bool benchmark20kMode = bool.fromEnvironment(

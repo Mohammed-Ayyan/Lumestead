@@ -13,6 +13,13 @@ services:
       PREVIEW_MAX_ITEMS: ${PREVIEW_MAX_ITEMS:-250}
       PREVIEW_MAX_THUMB_BYTES: ${PREVIEW_MAX_THUMB_BYTES:-5242880}
       PREVIEW_RATE_LIMIT_PER_MIN: ${PREVIEW_RATE_LIMIT_PER_MIN:-120}
+      DEMO_MONTHLY_BYTES: ${DEMO_MONTHLY_BYTES:-10737418240}
+      PREVIEW_DAILY_IP_BYTES: ${PREVIEW_DAILY_IP_BYTES:-524288000}
+      PREVIEW_DAILY_USER_BYTES: ${PREVIEW_DAILY_USER_BYTES:-262144000}
+      USAGE_STATE_PATH: ${USAGE_STATE_PATH:-/data/usage_state.json}
+      DOWNLOAD_APP_URL: ${DOWNLOAD_APP_URL:-https://github.com/lumestead/lumestead/releases}
+    volumes:
+      - web_auth_state:/data
 
   web_frontend:
     image: nginx:1.27-alpine
@@ -24,3 +31,6 @@ services:
     volumes:
       - ../build/web:/usr/share/nginx/html:ro
       - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  web_auth_state:

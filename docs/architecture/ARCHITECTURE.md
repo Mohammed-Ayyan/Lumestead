@@ -4,14 +4,15 @@
 
 ## 1. Architectural Principles
 
-Lumestead is built from a single Flutter codebase targeting **Windows 10/11**, **Android**, **iOS**, and a **read-only Hosted Web Preview**, adhering to:
+Lumestead is built from a single Flutter codebase targeting **Windows 10/11**, **Android**, and a **read-only Hosted Web Preview** (iOS is **not planned**; `ios/` stays dormant), adhering to:
 
 1. **Feature-first modular structure** with strict layer boundaries (`presentation` → `application` → `domain` → `data`).
 2. **Design-system isolation:** Zero imports of deprecated `package:flutter/material.dart` or `package:flutter/cupertino.dart`. All UI is built on `package:flutter/widgets.dart` + Lumestead semantic tokens (`lib/design_system/`). `package:material_ui` and `package:cupertino_ui` are used strictly as internal implementation primitives where needed (e.g., localization delegates, platform scroll/text selection physics).
 3. **Storage abstraction (`StorageProvider`):** UI, controllers, and domain services never reference GitHub URLs, headers, or REST shapes. GitHub is the first `StorageProvider` implementation (`GitHubStorageProvider`); future providers (Google Drive, Dropbox, S3, local WebDAV) implement the same contract without modifying the gallery, viewer, or metadata engine.
 4. **Source of truth:** The remote repository is the canonical source of truth for media and `.lumestead/` metadata. Local SQLite (Drift) caches only indexed metadata, sync cursors, upload queues, and local thumbnail file references—never media blobs.
 5. **Unidirectional data flow & MVVM:** Immutable state models, Riverpod 3 `Notifier`/`AsyncNotifier` view-models (`ADR-001`), and `go_router` declarative navigation (`ShellRoute` / `StatefulShellRoute`).
-6. **Platform boundary isolation:** No `Platform.isX` or `dart:io` imports inside feature UI. Platform-specific capabilities (secure token storage, filesystem/picker, drag-and-drop, video playback, HEIC decoding, background isolates) sit behind abstract interfaces in `lib/platform/` with conditional imports (`platform/windows`, `android`, `ios`, `web`).
+6. **Platform boundary isolation:** No `Platform.isX` or `dart:io` imports inside feature UI. Platform-specific capabilities (secure token storage, filesystem/picker, drag-and-drop, video playback, HEIC decoding, background isolates) sit behind abstract interfaces in `lib/platform/` with conditional imports (`platform/windows`, `android`, `web`, plus dormant stubs).
+7. **Zero Lumestead backend on native apps:** Installed Windows and Android binaries must **never** reference `LUMESTEAD_GITHUB_AUTH_BROKER_URL` (`web_auth`) or contact any non-GitHub host (`native_no_lumestead_backend_test.dart`).
 
 ---
 

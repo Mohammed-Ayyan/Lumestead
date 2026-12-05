@@ -4,6 +4,8 @@
 
 Lumestead is an open-source photo and video library app that lets you browse and organize photos stored in your own GitHub repositories—without cloud subscriptions or third-party media servers.
 
+**Supported targets:** Windows 10/11 (x64), Android (API 24+), and the hosted read-only Web Preview (**"Try the demo"** with zero login, or **"Sign in with GitHub"**). iOS is **not planned** (out of scope; `ios/` directory kept dormant).
+
 ![Lumestead Onboarding](docs/design/screenshots/onboarding_1280x800_dark.png)
 ![Lumestead Library](docs/design/screenshots/desktop_1280x800_dark.png)
 
@@ -30,6 +32,7 @@ Lumestead is an open-source photo and video library app that lets you browse and
   - [GitHub App Registration](docs/dev/GITHUB_APP.md)
   - [Environment Variables & Secrets](docs/dev/ENV.md)
   - [Self-Hosting Guide (Custom App / Hosted Web Proxy)](docs/dev/SELF_HOSTING.md)
+  - [Hosting Costs & Free-Tier Limits](docs/dev/COSTS.md)
   - [Windows Packaging & Release Builds](docs/dev/RELEASE.md)
 - **Architecture & Security:**
   - [Standing Rules](AGENTS.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [ADRs (`001`–`006`)](docs/architecture/decisions/) · [Security](docs/security/SECURITY.md) · [Verification Status](docs/development/STATUS.md)

@@ -95,7 +95,7 @@ const staticServer = http.createServer(async (req, res) => {
   res.writeHead(200, {
     'Content-Type': mimeTypes[ext] || 'application/octet-stream',
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Cross-Origin-Embedder-Policy': 'credentialless',
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(fs.readFileSync(filePath));
@@ -324,8 +324,36 @@ async function verifyInBrowser({ name, exe }) {
     });
     assert.equal(writeRes.status, 405);
 
+    // Verify real in-browser CORS fetches against GitHub API & raw.githubusercontent.com
+    const corsCheck = await cdp.send('Runtime.evaluate', {
+      expression: `(async () => {
+        const apiResp = await fetch('https://api.github.com/repos/octocat/Spoon-Knife', {
+          method: 'GET',
+          credentials: 'omit',
+          headers: { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        });
+        const rawResp = await fetch('https://raw.githubusercontent.com/octocat/Spoon-Knife/main/README.md', {
+          method: 'GET',
+          credentials: 'omit',
+        });
+        return {
+          apiOk: apiResp.ok,
+          apiStatus: apiResp.status,
+          rawOk: rawResp.ok,
+          rawStatus: rawResp.status,
+          rawLen: (await rawResp.text()).length,
+        };
+      })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    const corsVal = corsCheck?.result?.value;
+    assert.equal(corsVal?.apiOk, true, `${name}: browser CORS api.github.com failed: ${JSON.stringify(corsVal)}`);
+    assert.equal(corsVal?.rawOk, true, `${name}: browser CORS raw.githubusercontent.com failed: ${JSON.stringify(corsVal)}`);
+    assert.ok((corsVal?.rawLen || 0) > 10, `${name}: raw.githubusercontent.com returned empty body`);
+
     console.log(
-      `[${mode}] ${name}: OK (flutter-view mounted, zero uncaught JS exceptions, IndexedDB persisted=${postReload.result.value.idbVal}, proxy headers+405 OK, screenshot=${pngPath})`,
+      `[${mode}] ${name}: OK (flutter-view mounted, zero uncaught JS exceptions, IndexedDB persisted=${postReload.result.value.idbVal}, proxy headers+405 OK, GitHub CORS=${corsVal.apiStatus}/${corsVal.rawStatus}, screenshot=${pngPath})`,
     );
   } finally {
     if (cdp) cdp.close();

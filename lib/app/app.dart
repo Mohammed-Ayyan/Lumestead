@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../core/config/app_config.dart';
 import '../data/providers/github/github_storage_provider.dart';
 import '../data/providers/storage_provider.dart';
@@ -17,6 +19,7 @@ import '../features/albums/albums_screen.dart';
 import '../features/component_catalogue/component_catalogue_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/onboarding/connect_flow_state.dart';
+import '../features/onboarding/hosted_demo_widgets.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/repositories/repositories_sheet.dart';
 import '../features/settings/settings_screen.dart';
@@ -210,6 +213,72 @@ class _ShellHost extends ConsumerWidget {
   final String currentPath;
   final Widget child;
 
+  Widget _wrapWithHostedBudgetChrome(
+    BuildContext context,
+    WidgetRef ref,
+    Widget inner,
+  ) {
+    final isHostedPreview = ref.watch(hostedPreviewUiEnabledProvider);
+    final isPublicDemo = ref.watch(publicDemoModeProvider);
+    final budget = ref.watch(hostedBudgetProvider);
+    if (!isHostedPreview || isPublicDemo || budget == null) {
+      return inner;
+    }
+
+    void openDownload() => launchUrl(
+      Uri.parse(
+        budget.downloadUrl.isNotEmpty
+            ? budget.downloadUrl
+            : AppConfig.releasesDownloadUrl,
+      ),
+      mode: LaunchMode.externalApplication,
+    );
+    void switchToDemo() =>
+        ref.read(publicDemoModeProvider.notifier).enterDemo();
+
+    if (budget.isExceeded) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(LumesteadSpacing.lg),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: HostedLimitReachedView(
+              onDownloadApp: openDownload,
+              onTryDemo: switchToDemo,
+              onSignOut: () async {
+                await ref.read(authControllerProvider.notifier).disconnect();
+                if (context.mounted) context.go('/onboarding');
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (budget.isWarning) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              LumesteadSpacing.md,
+              LumesteadSpacing.md,
+              LumesteadSpacing.md,
+              0,
+            ),
+            child: HostedBudgetWarningBanner(
+              budget: budget,
+              onDownloadApp: openDownload,
+              onTryDemo: switchToDemo,
+            ),
+          ),
+          Expanded(child: inner),
+        ],
+      );
+    }
+
+    return inner;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeRepo = ref.watch(activeRepositoryProvider);
@@ -220,6 +289,7 @@ class _ShellHost extends ConsumerWidget {
     final baseSyncLabel = (snapshot?.isFromOfflineCache ?? false)
         ? 'Offline cache'
         : 'Synced';
+    final framedChild = _wrapWithHostedBudgetChrome(context, ref, child);
 
     if (storage is GitHubStorageProvider) {
       return ValueListenableBuilder<RateLimitStatus?>(
@@ -240,7 +310,7 @@ class _ShellHost extends ConsumerWidget {
             onToggleBrightness: () =>
                 ref.read(brightnessProvider.notifier).toggle(),
             onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),
-            child: child,
+            child: framedChild,
           );
         },
       );
@@ -257,7 +327,7 @@ class _ShellHost extends ConsumerWidget {
       isDark: brightness == Brightness.dark,
       onToggleBrightness: () => ref.read(brightnessProvider.notifier).toggle(),
       onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),
-      child: child,
+      child: framedChild,
     );
   }
 }
