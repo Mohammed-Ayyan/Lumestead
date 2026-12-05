@@ -76,3 +76,17 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
   - Desktop keyboard/DnD (`phase4_keyboard_dnd_test.dart` 2/2 passed).
 - **Blocked:** Interactive clean-VM test, Explorer drag-and-drop & OS file-picker dialog, and Authenticode signing logged in `HUMAN_TODO.md` #5.
 - **Next:** Milestone P4-2 — Android emulator/runtime verification & release hardening.
+
+### Milestone P4-2 — Android Release Hardening, APK/AAB Build & Emulator Runtime Verification (2026-12-05T06:18:00+05:30)
+- **Installed software:** Android SDK `system-images/android-35/google_apis/x86_64` via `android.exe sdk install`, plus Android NDK `28.2.13676358` installed via Gradle into `%LOCALAPPDATA%\Android\Sdk`.
+- **Done:**
+  - Hardened `android/app/src/main/AndroidManifest.xml` (`label="Lumestead"`, `allowBackup="false"`, `usesCleartextTraffic="false"`, `enableOnBackInvokedCallback="true"`, `INTERNET` only without `READ_MEDIA_*` storage permissions, `https` VIEW `<queries>` for Device Flow browser handoff).
+  - Added `android/app/src/main/res/xml/data_extraction_rules.xml` & `backup_rules.xml` excluding `sharedpref` (`FlutterSecureStorage`), `database`, and `lumestead_thumbs/` from cloud backup and device transfer.
+  - Updated `android/app/build.gradle.kts` (`minSdk = maxOf(flutter.minSdkVersion, 24)`, `isDebuggable = false`, `isMinifyEnabled = true`, `isShrinkResources = true`, optional `android/key.properties` release signing) + `android/app/proguard-rules.pro` + `android/key.properties.example` + dark/light splash surfaces (`colors.xml`, `styles.xml`, `launch_background.xml`).
+  - Added `integration_test/android_runtime_test.dart` & `tools/verify_android_emulator.ps1`.
+- **Verified:**
+  - `flutter build apk --release --dart-define-from-file=env/flutter.official.json` (`102.7 MB`, R8 minified & shrunk) + `flutter build appbundle --release` (`79.1 MB`) + `flutter build apk --debug`.
+  - `aapt2 dump badging` & `dump xmltree` on `app-release.apk`: verified `app.lumestead.client`, `minSdkVersion: 24`, `targetSdkVersion: 36`, `INTERNET` only, `allowBackup=false`, `usesCleartextTraffic=false`, `enableOnBackInvokedCallback=true`.
+  - Android 35 x86_64 emulator (`lumestead_api35`, WHPX accelerated, labeled emulator): installed & launched `app-release.apk`, captured real `adb exec-out screencap -p` portrait & landscape screenshots (`docs/development/evidence/android/`), tested force-stop & `KEYCODE_BACK`, zero crash logs in `logcat`, passed `integration_test/android_runtime_test.dart` (`keyStore=PASS`, Drift SQLite `/data/user/0/app.lumestead.client/files/lumestead_index.sqlite`, offline cache fallback PASS), and stopped emulator cleanly.
+- **Blocked / Human:** Release `.jks` keystore (`HUMAN_TODO.md` #6) & physical Android device smoke test.
+- **Next:** Milestone P4-3 — iOS static hardening & CI `actionlint` validation.

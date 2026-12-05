@@ -1,0 +1,5 @@
+# Copy to android/key.properties (gitignored) and replace with your Android release keystore values.
+storeFile=../../lumestead-release.jks
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyAlias=lumestead
+keyPassword=REPLACE_WITH_KEY_PASSWORD

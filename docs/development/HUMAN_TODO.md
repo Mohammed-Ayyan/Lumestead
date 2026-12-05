@@ -26,3 +26,7 @@
    - Launch `dist\windows\Lumestead-Setup-x64.exe` on a clean Windows VM / second user account, test interactive Explorer drag-and-drop onto the gallery, test the native OS file-picker dialog (`file_selector`), and test interactive Screen-on `CopyFromScreen` if desired.
    - Code-sign `lumestead.exe` & `Lumestead-Setup-x64.exe` for release distribution (Authenticode certificate required; human-owned per `Rule A8`).
    - Open-source licence choice (`Apache-2.0` app / `AGPL-3.0` web proxy), Apple/Android release signing, and legal trademark clearance remain human-owned (`Rule A8`).
+
+6. **Android Release Keystore & Physical-Device Verification**
+   - Generate an Android upload/release keystore outside the repository (`keytool -genkey -v -keystore lumestead-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lumestead`), copy `android/key.properties.example` to `android/key.properties` (gitignored), and run `flutter build appbundle --release --dart-define-from-file=env/flutter.official.json`.
+   - Smoke-test `app-release.apk` on a physical Android phone (biometric/PIN Keystore unlock, Photo Picker upload, hardware H.264/HEVC video playback).
