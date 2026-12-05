@@ -119,10 +119,10 @@ export function validateAppManifest(manifest) {
       !isValidHttpUrl(manifest.hook_attributes.url) ||
       typeof manifest.hook_attributes.active !== 'boolean'
     ) {
-      errors.push('hook_attributes: must specify { url: http(s) URL, active: boolean }');
+      errors.push('hook_attributes: must specify { url: public http(s) URL, active: boolean }');
+    } else if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::|\/|$)/i.test(manifest.hook_attributes.url)) {
+      errors.push('hook_attributes.url: GitHub rejects localhost/loopback webhook URLs; omit hook_attributes or use a public URL');
     }
-  } else {
-    errors.push('hook_attributes: { url, active } object is required');
   }
   if (typeof manifest.request_oauth_on_install !== 'boolean') {
     errors.push('request_oauth_on_install: boolean is required');
@@ -142,7 +142,6 @@ export function buildAppManifest({
 
   let callbackUrls;
   let homepageUrl = 'https://github.com/lumestead';
-  let hookUrl = `http://localhost:${port}/webhook`;
 
   if (isProduction) {
     const cleanOrigin = String(productionOrigin || '').trim().replace(/\/+$/, '');
@@ -153,7 +152,6 @@ export function buildAppManifest({
     }
     homepageUrl = cleanOrigin;
     callbackUrls = [`${cleanOrigin}/auth/callback`];
-    hookUrl = `${cleanOrigin}/webhook`;
   } else if (isManagement) {
     // Native Management app uses Device Flow + local loopback callback placeholder required by GitHub Manifests.
     callbackUrls = [`http://localhost:${port}/oauth/callback`];
@@ -161,13 +159,11 @@ export function buildAppManifest({
     callbackUrls = [`http://localhost:${webAuthPort}/auth/callback`];
   }
 
+  // Omit optional hook_attributes since Lumestead subscribes to 0 webhooks (default_events: [])
+  // and GitHub rejects unreachable localhost webhook URLs in manifests.
   const manifest = {
     name: chosenName,
     url: homepageUrl,
-    hook_attributes: {
-      url: hookUrl,
-      active: false,
-    },
     redirect_url: `http://127.0.0.1:${port}/callback`,
     callback_urls: callbackUrls,
     public: isProduction,

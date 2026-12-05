@@ -58,14 +58,38 @@ test('production manifest uses configured https domain callback_urls, public=tru
   );
 });
 
-test('validateAppManifest flags missing required GitHub App manifest parameters', () => {
+test('validateAppManifest flags missing parameters and rejects localhost hook_attributes URLs', () => {
   const invalid = validateAppManifest({ name: '' });
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.some((e) => e.includes('callback_urls')));
   assert.ok(invalid.errors.some((e) => e.includes('redirect_url')));
   assert.ok(invalid.errors.some((e) => e.includes('url')));
   assert.ok(invalid.errors.some((e) => e.includes('default_permissions')));
-  assert.ok(invalid.errors.some((e) => e.includes('hook_attributes')));
+
+  const badHook = validateAppManifest({
+    name: 'Lumestead Test',
+    url: 'https://github.com/lumestead',
+    redirect_url: 'http://127.0.0.1:9999/callback',
+    callback_urls: ['http://localhost:9999/oauth/callback'],
+    hook_attributes: { url: 'http://localhost:9999/webhook', active: false },
+    public: false,
+    default_permissions: { metadata: 'read', contents: 'write' },
+    default_events: [],
+    request_oauth_on_install: true,
+  });
+  assert.equal(badHook.valid, false);
+  assert.ok(badHook.errors.some((e) => e.includes('hook_attributes.url')));
+
+  for (const mode of ['readonly', 'management', 'production']) {
+    const m = buildAppManifest({
+      chosenName: `Lumestead ${mode}`,
+      mode,
+      port: 9999,
+      webAuthPort: 8787,
+      productionOrigin: 'https://preview.lumestead.example',
+    });
+    assert.equal(m.hook_attributes, undefined);
+  }
 });
 
 test('persistConvertedApp keeps web_auth free of management secrets and stores separate PEM/client ID', () => {
