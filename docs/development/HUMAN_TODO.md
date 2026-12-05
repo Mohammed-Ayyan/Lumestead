@@ -23,5 +23,6 @@
    - Interactive Device Flow sign-in inside `lumestead.exe` / `get_user_token.mjs` logs whether `grant_type=refresh_token` succeeds without `client_secret`, plus test quit/relaunch/reboot credential restoration.
 
 5. **Clean Windows VM Install, Inno Setup `.exe`, Second-Account Install, and Release Signing**
-   - Install Inno Setup 6 (`ISCC.exe`) and run `.\tools\build_release.ps1` if producing `.exe` installer alongside `.zip`.
+   - Launch `dist\windows\Lumestead-Setup-x64.exe` on a clean Windows VM / second user account, test interactive Explorer drag-and-drop onto the gallery, test the native OS file-picker dialog (`file_selector`), and test interactive Screen-on `CopyFromScreen` if desired.
+   - Code-sign `lumestead.exe` & `Lumestead-Setup-x64.exe` for release distribution (Authenticode certificate required; human-owned per `Rule A8`).
    - Open-source licence choice (`Apache-2.0` app / `AGPL-3.0` web proxy), Apple/Android release signing, and legal trademark clearance remain human-owned (`Rule A8`).

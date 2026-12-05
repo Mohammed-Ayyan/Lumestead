@@ -54,3 +54,25 @@ Started: **2026-12-05T02:23:00+05:30** on branch `phase-3` (branched from `9be07
 - **Verified:** `.\tools\bootstrap.ps1 check`: `secret_scan.py --history` clean (206 files, 15 commits), `dart format` clean (92 files), `flutter analyze --fatal-infos` (0 issues), `flutter test` (`80 passed, 6 skipped`), `setup_github_app.test.mjs` (3/3), `security.test.mjs` (4/4). Built `build/web` WASM hosted preview (`LUMESTEAD_HOSTED_PREVIEW=true`), and smoke-tested `flutter run -d chrome` (`CHROME_SMOKE_READY=True`, stopped cleanly).
 - **Blocked:** Live GitHub runs (`HUMAN_TODO.md` #1–5) await human browser OAuth/App consent.
 - **Next:** Human executes `HUMAN_TODO.md` #1–3 (`node tools/setup_github_app.mjs --mode management`, `get-user-token`, `.\tools\bootstrap.ps1 live-test`), reviews `phase-3` PR/diff, and decides merge timing.
+
+---
+
+## Phase 4 — Platform Verification and Hardening (`phase-4` branch)
+
+### Milestone P4-1 — Windows Release Hardening, Installer, Icons & Runtime Verification (2026-12-05T05:34:00+05:30)
+- **Installed software:** User-scope Inno Setup `6.7.3` via `winget install --id JRSoftware.InnoSetup --scope user --silent --accept-package-agreements --accept-source-agreements --disable-interactivity` -> `C:\Users\sumiy\AppData\Local\Programs\Inno Setup 6\ISCC.exe` (no UAC prompt).
+- **Done:**
+  - Relocated Drift native SQLite path (`lib/data/local/connection_native.dart`) using `getApplicationSupportDirectory` (`%APPDATA%\Lumestead Contributors\Lumestead\lumestead_index.sqlite`) strictly outside OneDrive `Documents`.
+  - Enforced DPI-aware minimum Win32 window size `900x600` (`WM_GETMINMAXINFO` + `WM_WINDOWPOSCHANGING` in `windows/runner/flutter_window.cpp` & `win32_window.cpp`), set Win32 title `Lumestead` (`windows/runner/main.cpp`) and `Runner.rc` product metadata (`Lumestead Contributors` / `Lumestead`).
+  - Added `tools/generate_brand_mark.dart`, `flutter_launcher_icons.yaml` (`flutter_launcher_icons ^0.14.4`), and generated `assets/branding/*` plus launcher icons (`windows`, `android`, `ios`, `web`). Updated `packaging/windows/lumestead.iss` & `tools/build_release.ps1` (`ISCC.exe` user path).
+  - Added real Windows integration checks (`integration_test/windows_cred_write_test.dart`, `windows_cred_read_clean_test.dart`, `windows_db_offline_test.dart`, `windows_bench_20k_test.dart`, `windows_screenshots_test.dart`), `tools/verify_windows_installer.ps1`, and `test/widget/phase4_keyboard_dnd_test.dart`.
+- **Verified:**
+  - `.\tools\build_release.ps1`: built `lumestead.exe`, `dist\windows\Lumestead-windows-x64.zip`, and `dist\windows\Lumestead-Setup-x64.exe` (exit 0; OneDrive `mpv` extract lock workaround documented for `BUILD_WINDOWS.md`).
+  - `.\tools\verify_windows_installer.ps1`: silent install (`%LOCALAPPDATA%\Temp\LumesteadP4InstallVerify`), verified DPI `120` (`1.25x`), verified Win32 min clamp (`640x400` logical -> clamped `900x600` logical / `1125x750` px), verified dark & light window resizes (`900x600`, `1280x800`, `1440x900`), verified `lumestead_index.sqlite` in `%APPDATA%` outside OneDrive, silent uninstall (`unins000.exe`) removed exe & retained DB.
+  - Real Windows screenshots captured (`windows_screenshots_test.dart` running real Win32 `lumestead.exe` HWND resized via Win32 `MoveWindow` FFI + `RenderRepaintBoundary.toImage` — documented why overnight locked session `CopyFromScreen` / GDI `PrintWindow` against ANGLE DirectComposition surface is unavailable while screen is locked) and visually inspected in `docs/development/evidence/windows/` (`900x600`, `1280x800`, `1440x900` dark & light).
+  - Two-process Windows Credential Manager write -> `cmdkey /list` -> separate-process read & delete -> `0` remaining probe entries & `0` plaintext secret hits in `AppData`/`LocalAppData`.
+  - Real Drift SQLite outside OneDrive & offline fallback (`windows_db_offline_test.dart` passed; path `C:\Users\sumiy\AppData\Roaming\Lumestead Contributors\Lumestead\lumestead_index.sqlite`).
+  - Real Windows `--profile` 20k benchmark (`flutter drive --profile -d windows`): `frames=41 p50=9.43ms p95=14.29ms p99=68.39ms max=68.39ms rss_mb=515.2 max_rss_mb=515.2`.
+  - Desktop keyboard/DnD (`phase4_keyboard_dnd_test.dart` 2/2 passed).
+- **Blocked:** Interactive clean-VM test, Explorer drag-and-drop & OS file-picker dialog, and Authenticode signing logged in `HUMAN_TODO.md` #5.
+- **Next:** Milestone P4-2 — Android emulator/runtime verification & release hardening.

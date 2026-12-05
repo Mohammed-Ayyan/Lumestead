@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <flutter_windows.h>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -51,6 +52,28 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_GETMINMAXINFO) {
+    UINT dpi = FlutterDesktopGetDpiForMonitor(
+        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
+    double scale_factor = dpi / 96.0;
+    auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+    mmi->ptMinTrackSize.x = static_cast<int>(900 * scale_factor + 0.5);
+    mmi->ptMinTrackSize.y = static_cast<int>(600 * scale_factor + 0.5);
+    return 0;
+  }
+  if (message == WM_WINDOWPOSCHANGING) {
+    auto* wp = reinterpret_cast<WINDOWPOS*>(lparam);
+    if (!(wp->flags & SWP_NOSIZE) && !IsIconic(hwnd)) {
+      UINT dpi = FlutterDesktopGetDpiForMonitor(
+          MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
+      double scale_factor = dpi / 96.0;
+      int min_w = static_cast<int>(900 * scale_factor + 0.5);
+      int min_h = static_cast<int>(600 * scale_factor + 0.5);
+      if (wp->cx < min_w) wp->cx = min_w;
+      if (wp->cy < min_h) wp->cy = min_h;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

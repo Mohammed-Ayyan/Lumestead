@@ -1,0 +1,17 @@
+flutter_launcher_icons:
+  image_path: "assets/branding/lumestead_icon.png"
+  android: true
+  min_sdk_android: 24
+  adaptive_icon_background: "#17191B"
+  adaptive_icon_foreground: "assets/branding/lumestead_foreground.png"
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/branding/lumestead_icon.png"
+    background_color: "#17191B"
+    theme_color: "#17191B"
+  windows:
+    generate: true
+    image_path: "assets/branding/lumestead_icon.png"
+    icon_size: 256

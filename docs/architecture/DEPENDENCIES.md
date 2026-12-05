@@ -41,6 +41,7 @@ Target Toolchain: **Flutter 3.50.1 (stable) / Dart 3.14.0**
 | `media_kit` | `^1.2.6` | Cross-platform video/audio player core (`ADR-005`) | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit` (2026-12-05) |
 | `media_kit_video` | `^2.0.1` | Hardware-accelerated `Video` & `VideoController` rendering | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit_video` (2026-12-05) |
 | `media_kit_libs_video` | `^1.0.7` | Native libmpv/FFmpeg video runtime binaries | Win, And, iOS, Web | MIT | `pub.dev/packages/media_kit_libs_video` (2026-12-05) |
+| `flutter_launcher_icons` | `^0.14.4` | Dev tool generating icons/manifests from `assets/branding/lumestead_icon.png` | Dev CLI | MIT | `pub.dev/packages/flutter_launcher_icons` (2026-12-05) |
 
 ## 3. GitHub API Limits & Policies Verified (`docs.github.com`, 2026-12-04)
 
