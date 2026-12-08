@@ -61,3 +61,4 @@ spikes/**/build/
 spikes/**/.dart_tool/
 dist/
 test/golden/failures/
+assets/demo/videos/_tmp_*
