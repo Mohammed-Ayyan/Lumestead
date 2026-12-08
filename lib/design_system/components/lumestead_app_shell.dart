@@ -43,6 +43,7 @@ class LumesteadAppShell extends StatelessWidget {
     this.isPublicRepo = false,
     this.syncLabel = 'Synced',
     this.toolbarTrailing,
+    this.sidebarExtras,
   });
 
   final List<LumesteadNavDestination> destinations;
@@ -57,6 +58,7 @@ class LumesteadAppShell extends StatelessWidget {
   final VoidCallback onOpenRepoPicker;
   final Widget child;
   final Widget? toolbarTrailing;
+  final Widget? sidebarExtras;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +104,7 @@ class LumesteadAppShell extends StatelessWidget {
               isPublicRepo: isPublicRepo,
               syncLabel: syncLabel,
               onOpenRepoPicker: onOpenRepoPicker,
+              sidebarExtras: sidebarExtras,
             )
           else
             _TabletRail(
@@ -148,6 +151,7 @@ class _DesktopSidebar extends StatelessWidget {
     required this.isPublicRepo,
     required this.syncLabel,
     required this.onOpenRepoPicker,
+    this.sidebarExtras,
   });
 
   final List<LumesteadNavDestination> destinations;
@@ -158,6 +162,7 @@ class _DesktopSidebar extends StatelessWidget {
   final bool isPublicRepo;
   final String syncLabel;
   final VoidCallback onOpenRepoPicker;
+  final Widget? sidebarExtras;
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +207,15 @@ class _DesktopSidebar extends StatelessWidget {
                     selected: _isRouteMatch(currentPath, dest.routePath),
                     onTap: () => onNavigate(dest.routePath),
                   ),
+                if (sidebarExtras != null) ...[
+                  const SizedBox(height: LumesteadSpacing.sm),
+                  Container(
+                    height: LumesteadSizes.borderHairline,
+                    color: colors.hairline,
+                  ),
+                  const SizedBox(height: LumesteadSpacing.sm),
+                  sidebarExtras!,
+                ],
               ],
             ),
           ),

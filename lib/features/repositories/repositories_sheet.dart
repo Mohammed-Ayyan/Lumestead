@@ -243,7 +243,7 @@ class _RepositoryListBody extends ConsumerWidget {
   ) async {
     if (!repo.isPublic) {
       widgetRef.read(selectedRepoOverrideProvider.notifier).select(repo);
-      Navigator.of(context).pop();
+      Navigator.of(context, rootNavigator: true).pop();
       widgetRef
           .read(toastQueueProvider.notifier)
           .show(
@@ -280,19 +280,20 @@ class _RepositoryListBody extends ConsumerWidget {
         LumesteadButton(
           label: 'Cancel',
           variant: LumesteadButtonVariant.secondary,
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () =>
+              Navigator.of(context, rootNavigator: true).pop(false),
         ),
         LumesteadButton(
           label: 'I understand, open public repo',
           variant: LumesteadButtonVariant.danger,
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
         ),
       ],
     );
 
     if (confirmed == true && context.mounted) {
       widgetRef.read(selectedRepoOverrideProvider.notifier).select(repo);
-      Navigator.of(context).pop();
+      Navigator.of(context, rootNavigator: true).pop();
       widgetRef
           .read(toastQueueProvider.notifier)
           .show(

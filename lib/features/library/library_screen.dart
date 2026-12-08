@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/user_facing_error.dart';
+import '../../core/folders/folder_tree.dart';
 import '../../data/providers/github/github_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
@@ -326,6 +327,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (widget.favoritesOnlyView) {
           items = items.where((m) => m.isFavorite).toList(growable: false);
         }
+        final folders = ref.watch(folderTreeProvider);
+        final selectedFolder = ref.watch(selectedFolderFilterProvider);
 
         final photoCount = items
             .where((m) => m.mediaType == MediaType.image)
@@ -480,6 +483,35 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 ),
                             ],
                           ),
+                        if (!widget.favoritesOnlyView &&
+                            !widget.timelineMode &&
+                            !theme.isExpanded) ...[
+                          const SizedBox(height: LumesteadSpacing.xxs),
+                          _LibraryFoldersStrip(
+                            folders: folders,
+                            selectedFolder: selectedFolder,
+                            totalCount: snapshot.items.length,
+                            onSelectFolder: (path) => ref
+                                .read(selectedFolderFilterProvider.notifier)
+                                .select(path),
+                            onCreateFolder: () =>
+                                MediaActionsHelper.showCreateFolderDialog(
+                                  context,
+                                  ref,
+                                ),
+                          ),
+                        ] else if (theme.isExpanded &&
+                            selectedFolder != null &&
+                            !widget.favoritesOnlyView &&
+                            !widget.timelineMode) ...[
+                          const SizedBox(height: LumesteadSpacing.xs),
+                          _ActiveFolderChip(
+                            folderPath: selectedFolder,
+                            onClear: () => ref
+                                .read(selectedFolderFilterProvider.notifier)
+                                .select(null),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -491,14 +523,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       kind: LumesteadStateKind.empty,
                       title: widget.favoritesOnlyView
                           ? 'No favourites yet'
-                          : 'No matching memories',
+                          : (selectedFolder != null
+                                ? 'Folder "$selectedFolder" is empty'
+                                : 'No matching memories'),
                       message: widget.favoritesOnlyView
                           ? 'Mark photographs or clips as favourites to curate them here.'
-                          : 'Try clearing your search query or switching media filters.',
-                      primaryActionLabel: 'Reset filters',
+                          : (selectedFolder != null
+                                ? 'This folder has no photos or videos matching the active filters.'
+                                : 'Try clearing your search query or switching media filters.'),
+                      primaryActionLabel: selectedFolder != null
+                          ? 'Show all folders'
+                          : 'Reset filters',
                       onPrimaryAction: () {
                         _searchController.clear();
                         ref.read(searchQueryProvider.notifier).setQuery('');
+                        ref
+                            .read(selectedFolderFilterProvider.notifier)
+                            .select(null);
                         ref
                             .read(mediaFilterProvider.notifier)
                             .setFilter(MediaFilterType.all);
@@ -920,7 +961,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 variant: LumesteadButtonVariant.secondary,
                 expand: true,
                 onPressed: () async {
-                  Navigator.of(context).pop();
+                  Navigator.of(context, rootNavigator: true).pop();
                   await ref
                       .read(libraryControllerProvider.notifier)
                       .addItemsToAlbum(album.id, targets);
@@ -1407,4 +1448,229 @@ String _monthName(int month) {
     'December',
   ];
   return names[month.clamp(1, 12)];
+}
+
+class _LibraryFoldersStrip extends StatelessWidget {
+  const _LibraryFoldersStrip({
+    required this.folders,
+    required this.selectedFolder,
+    required this.totalCount,
+    required this.onSelectFolder,
+    required this.onCreateFolder,
+  });
+
+  final List<FolderNode> folders;
+  final String? selectedFolder;
+  final int totalCount;
+  final ValueChanged<String?> onSelectFolder;
+  final VoidCallback onCreateFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Folders', style: theme.typography.labelMedium),
+            const Spacer(),
+            LumesteadButton(
+              label: 'New folder',
+              leadingIcon: LumesteadIcons.add,
+              variant: LumesteadButtonVariant.secondary,
+              onPressed: onCreateFolder,
+            ),
+          ],
+        ),
+        const SizedBox(height: LumesteadSpacing.xxs),
+        if (folders.isEmpty)
+          Semantics(
+            button: true,
+            label: 'No folders yet. Create one.',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onCreateFolder,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: LumesteadSizes.minTouchTarget,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LumesteadSpacing.sm,
+                      vertical: LumesteadSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: LumesteadRadius.pillAll,
+                      border: Border.all(color: colors.hairline),
+                    ),
+                    child: Text(
+                      'No folders yet. Create one.',
+                      style: theme.typography.caption.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _FolderChip(
+                  label: 'All ($totalCount)',
+                  selected: selectedFolder == null,
+                  onTap: () => onSelectFolder(null),
+                ),
+                for (final f in folders) ...[
+                  const SizedBox(width: LumesteadSpacing.xxs),
+                  _FolderChip(
+                    label: '${f.path} (${f.recursiveMediaCount})',
+                    selected: selectedFolder == f.path,
+                    onTap: () => onSelectFolder(
+                      selectedFolder == f.path ? null : f.path,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _FolderChip extends StatelessWidget {
+  const _FolderChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Folder $label',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: LumesteadSizes.minTouchTarget,
+            minHeight: LumesteadSizes.minTouchTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              height: LumesteadSizes.compactChipHeight,
+              padding: const EdgeInsets.symmetric(
+                horizontal: LumesteadSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? colors.accentPrimarySubtle : colors.surface,
+                borderRadius: LumesteadRadius.pillAll,
+                border: Border.all(
+                  color: selected ? colors.accentPrimary : colors.hairline,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LumesteadIcons.folder,
+                    size: 14,
+                    color: selected
+                        ? colors.accentPrimary
+                        : colors.textSecondary,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.xxs),
+                  Text(
+                    label,
+                    style: theme.typography.labelMedium.copyWith(
+                      color: selected
+                          ? colors.accentPrimary
+                          : colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveFolderChip extends StatelessWidget {
+  const _ActiveFolderChip({required this.folderPath, required this.onClear});
+
+  final String folderPath;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    return Semantics(
+      button: true,
+      label: 'Clear folder filter $folderPath',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onClear,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: LumesteadSizes.minTouchTarget,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LumesteadSpacing.sm,
+                vertical: LumesteadSpacing.xxs,
+              ),
+              decoration: BoxDecoration(
+                color: colors.accentPrimarySubtle,
+                borderRadius: LumesteadRadius.pillAll,
+                border: Border.all(color: colors.accentPrimary),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LumesteadIcons.folder,
+                    size: 14,
+                    color: colors.accentPrimary,
+                  ),
+                  const SizedBox(width: LumesteadSpacing.xxs),
+                  Text(
+                    'Folder: $folderPath ×',
+                    style: theme.typography.labelMedium.copyWith(
+                      color: colors.accentPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

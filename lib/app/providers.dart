@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
 import '../core/errors/user_facing_error.dart';
+import '../core/folders/folder_tree.dart';
 import '../data/local/lumestead_database.dart';
 import '../data/providers/github/connection_diagnostics.dart';
 import '../data/providers/github/dio_transport.dart';
@@ -1039,6 +1040,7 @@ class SelectedRepoNotifier extends Notifier<RepositoryDescriptor?> {
     _trySetPref(ref, 'pref.selected_repo', jsonEncode(repo.toJson()));
     ref.read(selectedBranchOverrideProvider.notifier).select(null);
     ref.read(mediaRootPathProvider.notifier).select('');
+    ref.read(selectedFolderFilterProvider.notifier).select(null);
   }
 
   void hydrate(RepositoryDescriptor repo) => state = repo;
@@ -1260,6 +1262,54 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     await refresh();
   }
 
+  Future<LibrarySnapshot> _applySnapshotUpdate(
+    LibrarySnapshot base, {
+    List<MediaItem>? items,
+    List<Album>? nonFolderAlbums,
+    List<String>? placeholderFolders,
+  }) async {
+    final nextItems = items ?? base.items;
+    final nextPlaceholders = placeholderFolders ?? base.placeholderFolders;
+    final baseNonFolder =
+        nonFolderAlbums ??
+        base.albums
+            .where((a) => a.kind != AlbumKind.folder)
+            .toList(growable: false);
+    final nextFolders = deriveFolderTree(
+      mediaPaths: nextItems.map((m) => m.path),
+      placeholderFolderPaths: nextPlaceholders,
+    );
+    final updated = LibrarySnapshot(
+      repository: base.repository,
+      branch: base.branch,
+      items: nextItems,
+      albums: [...baseNonFolder, ...buildFolderAlbums(nextFolders)],
+      syncedAt: DateTime.now().toUtc(),
+      hasLumesteadFolder: base.hasLumesteadFolder,
+      isFromOfflineCache: base.isFromOfflineCache,
+      metadataRequiresNewerReader: base.metadataRequiresNewerReader,
+      minSupportedReader: base.minSupportedReader,
+      metadataWarnings: base.metadataWarnings,
+      placeholderFolders: nextPlaceholders,
+    );
+    if (ref.mounted) {
+      state = AsyncData(updated);
+      try {
+        final mediaRoot = ref.read(mediaRootPathProvider);
+        final cacheKey =
+            '${base.repository.fullName}@${base.branch.name}:$mediaRoot';
+        await ref
+            .read(localDatabaseProvider)
+            .saveLibrarySnapshot(
+              cacheKey: cacheKey,
+              etag: '',
+              snapshot: updated,
+            );
+      } catch (_) {}
+    }
+    return updated;
+  }
+
   Future<MediaItem?> renameItem(MediaItem item, String newFileName) async {
     final snapshot = state.value;
     if (snapshot == null) return null;
@@ -1281,50 +1331,90 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
       for (final m in snapshot.items)
         if (m.id == item.id) updatedItem else m,
     ];
-    state = AsyncData(
-      LibrarySnapshot(
-        repository: snapshot.repository,
-        branch: snapshot.branch,
-        items: updated,
-        albums: snapshot.albums,
-        syncedAt: DateTime.now().toUtc(),
-        hasLumesteadFolder: snapshot.hasLumesteadFolder,
-      ),
-    );
+    await _applySnapshotUpdate(snapshot, items: updated);
     return updatedItem;
   }
 
-  Future<List<MediaItem>> moveItems(
-    Map<MediaItem, String> destinationPathsByItem,
-  ) async {
+  Future<({List<MediaItem> movedItems, String? commitSha})>
+  moveItemsWithReceipt(
+    Map<MediaItem, String> destinationPathsByItem, {
+    String action = 'Move',
+    String? summary,
+    bool showCommitToast = false,
+  }) async {
     final snapshot = state.value;
-    if (snapshot == null || destinationPathsByItem.isEmpty) return const [];
+    if (snapshot == null || destinationPathsByItem.isEmpty) {
+      return (movedItems: const <MediaItem>[], commitSha: null);
+    }
     final provider = ref.read(storageProvider);
     final movedList = await provider.moveItems(
       repo: snapshot.repository,
       branch: snapshot.branch,
       destinationPathsByItem: destinationPathsByItem,
     );
+    final commitSha = provider is GitHubStorageProvider
+        ? provider.lastCommitSha
+        : null;
     _recordCommitWrite(
       provider: provider,
       repo: snapshot.repository,
-      action: 'Move',
-      summary: 'Moved ${movedList.length} item(s)',
+      action: action,
+      summary: summary ?? 'Moved ${movedList.length} item(s)',
+      explicitCommitSha: commitSha,
+      showCommitToast: showCommitToast,
     );
-    if (!ref.mounted) return movedList;
+    if (!ref.mounted) {
+      return (movedItems: movedList, commitSha: commitSha);
+    }
     final byId = {for (final m in movedList) m.id: m};
     final updated = [for (final m in snapshot.items) byId[m.id] ?? m];
-    state = AsyncData(
-      LibrarySnapshot(
-        repository: snapshot.repository,
-        branch: snapshot.branch,
-        items: updated,
-        albums: snapshot.albums,
-        syncedAt: DateTime.now().toUtc(),
-        hasLumesteadFolder: snapshot.hasLumesteadFolder,
-      ),
+    await _applySnapshotUpdate(snapshot, items: updated);
+    return (movedItems: movedList, commitSha: commitSha);
+  }
+
+  Future<List<MediaItem>> moveItems(
+    Map<MediaItem, String> destinationPathsByItem,
+  ) async {
+    final result = await moveItemsWithReceipt(
+      destinationPathsByItem,
+      showCommitToast: true,
     );
-    return movedList;
+    return result.movedItems;
+  }
+
+  Future<({String folderPath, String? commitSha})?> createFolder(
+    String folderPath,
+  ) async {
+    final snapshot = state.value;
+    if (snapshot == null) return null;
+    final provider = ref.read(storageProvider);
+    final commitSha = await provider.createFolder(
+      repo: snapshot.repository,
+      branch: snapshot.branch,
+      folderPath: folderPath,
+    );
+    final clean = folderPath.trim().replaceFirst(RegExp(r'^/+|/+$'), '');
+    _recordCommitWrite(
+      provider: provider,
+      repo: snapshot.repository,
+      action: 'New folder',
+      summary: 'Created folder $clean',
+      explicitCommitSha: commitSha.isNotEmpty ? commitSha : null,
+      showCommitToast: true,
+    );
+    if (!ref.mounted) {
+      return (
+        folderPath: clean,
+        commitSha: commitSha.isNotEmpty ? commitSha : null,
+      );
+    }
+    final nextPlaceholders = {...snapshot.placeholderFolders, clean}.toList()
+      ..sort();
+    await _applySnapshotUpdate(snapshot, placeholderFolders: nextPlaceholders);
+    return (
+      folderPath: clean,
+      commitSha: commitSha.isNotEmpty ? commitSha : null,
+    );
   }
 
   Future<DeleteCommitReceipt?> deleteByIds(Set<String> ids) async {
@@ -1353,16 +1443,7 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     final remaining = snapshot.items
         .where((m) => !ids.contains(m.id))
         .toList(growable: false);
-    state = AsyncData(
-      LibrarySnapshot(
-        repository: snapshot.repository,
-        branch: snapshot.branch,
-        items: remaining,
-        albums: snapshot.albums,
-        syncedAt: DateTime.now().toUtc(),
-        hasLumesteadFolder: snapshot.hasLumesteadFolder,
-      ),
-    );
+    await _applySnapshotUpdate(snapshot, items: remaining);
     return receipt;
   }
 
@@ -1471,22 +1552,37 @@ final mediaBytesProvider = FutureProvider.autoDispose
           );
     });
 
-/// Available folder paths derived from the active library snapshot.
-final availableFoldersProvider = Provider<List<String>>((ref) {
+class SelectedFolderFilterNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? folderPath) => state = folderPath;
+}
+
+final selectedFolderFilterProvider =
+    NotifierProvider<SelectedFolderFilterNotifier, String?>(
+      SelectedFolderFilterNotifier.new,
+    );
+
+/// Complete folder tree derived from media paths and `.gitkeep` placeholders.
+final folderTreeProvider = Provider<List<FolderNode>>((ref) {
   final snapshot = ref.watch(libraryControllerProvider).value;
   if (snapshot == null) return const [];
-  final dirs = <String>{};
-  for (final item in snapshot.items) {
-    final parts = item.path.split('/');
-    if (parts.length > 1) {
-      dirs.add(parts.first);
-      if (parts.length > 2) {
-        dirs.add('${parts[0]}/${parts[1]}');
-      }
-    }
-  }
-  final list = dirs.toList()..sort();
-  return list;
+  final albumPlaceholders = snapshot.albums
+      .where((a) => a.kind == AlbumKind.folder && a.folderPrefix != null)
+      .map((a) => a.folderPrefix!.replaceFirst(RegExp(r'^/+|/+$'), ''));
+  return deriveFolderTree(
+    mediaPaths: snapshot.items.map((m) => m.path),
+    placeholderFolderPaths: [
+      ...snapshot.placeholderFolders,
+      ...albumPlaceholders,
+    ],
+  );
+});
+
+/// Available folder paths derived from the active library snapshot.
+final availableFoldersProvider = Provider<List<String>>((ref) {
+  return [for (final f in ref.watch(folderTreeProvider)) f.path];
 });
 
 List<MediaItem> resolveAlbumItems(Album album, List<MediaItem> allItems) {
@@ -1533,6 +1629,7 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
   final snapshot = ref.watch(libraryControllerProvider).value;
   if (snapshot == null) return const [];
   final filter = ref.watch(mediaFilterProvider);
+  final selectedFolder = ref.watch(selectedFolderFilterProvider);
   final sort = ref.watch(gallerySortOrderProvider);
   final rawQuery = ref.watch(searchQueryProvider).trim();
   final parsedQuery = ParsedMediaQuery.parse(rawQuery);
@@ -1541,6 +1638,9 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
       : ref.watch(ftsSearchIdsProvider).value;
 
   final list = snapshot.items.where((item) {
+    if (selectedFolder != null && selectedFolder.isNotEmpty) {
+      if (!item.path.startsWith('$selectedFolder/')) return false;
+    }
     switch (filter) {
       case MediaFilterType.all:
         break;

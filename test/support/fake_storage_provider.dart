@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:lumestead/core/config/app_config.dart';
+import 'package:lumestead/core/folders/folder_tree.dart';
+import 'package:lumestead/core/security/media_validator.dart';
 import 'package:lumestead/data/providers/storage_provider.dart';
 import 'package:lumestead/domain/models/album.dart';
 import 'package:lumestead/domain/models/media_item.dart';
@@ -43,6 +45,7 @@ class FakeStorageProvider implements StorageProvider {
 
   final Map<String, List<MediaItem>> _repoItems = {};
   final Map<String, List<Album>> _repoAlbums = {};
+  final Map<String, Set<String>> _repoPlaceholderFolders = {};
   final Map<String, String> _assetPathByItemId = {};
   bool _initialized = false;
 
@@ -249,7 +252,17 @@ class FakeStorageProvider implements StorageProvider {
         : rawItems
               .where((m) => m.path.startsWith('$mediaRootPath/'))
               .toList(growable: false);
-    final albums = List<Album>.from(_repoAlbums[repo.id] ?? const <Album>[]);
+    final nonFolderAlbums = List<Album>.from(
+      (_repoAlbums[repo.id] ?? const <Album>[]).where(
+        (a) => a.kind != AlbumKind.folder,
+      ),
+    );
+    final placeholders = _repoPlaceholderFolders[repo.id] ?? const <String>{};
+    final folderNodes = deriveFolderTree(
+      mediaPaths: filtered.map((m) => m.path),
+      placeholderFolderPaths: placeholders,
+    );
+    final albums = [...nonFolderAlbums, ...buildFolderAlbums(folderNodes)];
     return LibrarySnapshot(
       repository: repo,
       branch: branch,
@@ -257,6 +270,7 @@ class FakeStorageProvider implements StorageProvider {
       albums: albums,
       syncedAt: DateTime.now().toUtc(),
       hasLumesteadFolder: repo.hasLumesteadMetadata,
+      placeholderFolders: placeholders.toList()..sort(),
     );
   }
 
@@ -422,6 +436,30 @@ class FakeStorageProvider implements StorageProvider {
       moved.add(updated);
     }
     return moved;
+  }
+
+  @override
+  Future<String> createFolder({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required String folderPath,
+  }) async {
+    _assertWritable();
+    final existing = deriveFolderTree(
+      mediaPaths: (_repoItems[repo.id] ?? const []).map((m) => m.path),
+      placeholderFolderPaths: _repoPlaceholderFolders[repo.id] ?? const {},
+    ).map((n) => n.path);
+    final check = MediaValidator.validateFolderPath(
+      folderPath,
+      existingFolders: existing,
+    );
+    if (!check.isValid || check.normalizedPath == null) {
+      throw StateError(check.errorMessage ?? 'Invalid folder "$folderPath"');
+    }
+    _repoPlaceholderFolders
+        .putIfAbsent(repo.id, () => {})
+        .add(check.normalizedPath!);
+    return 'fake-folder-${DateTime.now().millisecondsSinceEpoch}';
   }
 
   @override

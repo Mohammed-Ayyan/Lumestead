@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
+import '../core/folders/folder_tree.dart';
 import '../data/providers/github/github_storage_provider.dart';
 import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_app_shell.dart';
+import '../design_system/components/lumestead_icon_button.dart';
 import '../design_system/components/lumestead_state_view.dart';
 import '../design_system/icons/lumestead_icons.dart';
 import '../design_system/theme/lumestead_theme.dart';
@@ -18,6 +20,7 @@ import '../design_system/tokens/lumestead_typography.dart';
 import '../features/albums/albums_screen.dart';
 import '../features/component_catalogue/component_catalogue_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/library/media_actions_helper.dart';
 import '../features/onboarding/connect_flow_state.dart';
 import '../features/onboarding/hosted_demo_widgets.dart';
 import '../features/onboarding/onboarding_screen.dart';
@@ -291,6 +294,8 @@ class _ShellHost extends ConsumerWidget {
         : 'Synced';
     final framedChild = _wrapWithHostedBudgetChrome(context, ref, child);
 
+    final sidebarFolders = _SidebarFoldersSection(currentPath: currentPath);
+
     if (storage is GitHubStorageProvider) {
       return ValueListenableBuilder<RateLimitStatus?>(
         valueListenable: storage.rateLimitNotifier,
@@ -310,6 +315,7 @@ class _ShellHost extends ConsumerWidget {
             onToggleBrightness: () =>
                 ref.read(brightnessProvider.notifier).toggle(),
             onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),
+            sidebarExtras: sidebarFolders,
             child: framedChild,
           );
         },
@@ -327,7 +333,176 @@ class _ShellHost extends ConsumerWidget {
       isDark: brightness == Brightness.dark,
       onToggleBrightness: () => ref.read(brightnessProvider.notifier).toggle(),
       onOpenRepoPicker: () => showRepositoryPickerSheet(context, ref),
+      sidebarExtras: sidebarFolders,
       child: framedChild,
+    );
+  }
+}
+
+class _SidebarFoldersSection extends ConsumerWidget {
+  const _SidebarFoldersSection({required this.currentPath});
+
+  final String currentPath;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshot = ref.watch(libraryControllerProvider).value;
+    if (snapshot == null) return const SizedBox.shrink();
+    final folders = ref.watch(folderTreeProvider);
+    final selectedFolder = ref.watch(selectedFolderFilterProvider);
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: LumesteadSpacing.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Folders', style: theme.typography.labelMedium),
+              ),
+              LumesteadIconButton(
+                icon: LumesteadIcons.add,
+                tooltip: 'New folder',
+                onPressed: () =>
+                    MediaActionsHelper.showCreateFolderDialog(context, ref),
+              ),
+            ],
+          ),
+        ),
+        if (folders.isEmpty)
+          Semantics(
+            button: true,
+            label: 'No folders yet. Create one.',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  MediaActionsHelper.showCreateFolderDialog(context, ref),
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: LumesteadSizes.minTouchTarget,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LumesteadSpacing.sm,
+                  vertical: LumesteadSpacing.xs,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'No folders yet. Create one.',
+                    style: theme.typography.caption.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else ...[
+          if (selectedFolder != null)
+            _SidebarFolderTile(
+              node: const FolderNode(
+                path: '',
+                name: 'All folders',
+                depth: 0,
+                directMediaCount: 0,
+                recursiveMediaCount: 0,
+              ),
+              countText: '${snapshot.items.length}',
+              selected: false,
+              onTap: () {
+                ref.read(selectedFolderFilterProvider.notifier).select(null);
+                if (currentPath != '/') context.go('/');
+              },
+            ),
+          for (final folder in folders)
+            _SidebarFolderTile(
+              node: folder,
+              countText: '${folder.recursiveMediaCount}',
+              selected: selectedFolder == folder.path,
+              onTap: () {
+                final next = selectedFolder == folder.path ? null : folder.path;
+                ref.read(selectedFolderFilterProvider.notifier).select(next);
+                if (currentPath != '/') context.go('/');
+              },
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SidebarFolderTile extends StatelessWidget {
+  const _SidebarFolderTile({
+    required this.node,
+    required this.countText,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final FolderNode node;
+  final String countText;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    final fg = selected ? colors.accentPrimary : colors.textSecondary;
+    final indent = (node.depth * 10.0).clamp(0.0, 30.0);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${node.path.isEmpty ? 'All folders' : node.path} ($countText)',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: LumesteadSizes.minTouchTarget,
+          ),
+          padding: EdgeInsets.fromLTRB(
+            LumesteadSpacing.sm + indent,
+            LumesteadSpacing.xs,
+            LumesteadSpacing.sm,
+            LumesteadSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? colors.accentPrimarySubtle : null,
+            borderRadius: LumesteadRadius.mdAll,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                LumesteadIcons.folder,
+                size: LumesteadSizes.iconSm,
+                color: fg,
+              ),
+              const SizedBox(width: LumesteadSpacing.xs),
+              Expanded(
+                child: Text(
+                  node.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.caption.copyWith(
+                    color: selected ? colors.accentPrimary : colors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: LumesteadSpacing.xxs),
+              Text(
+                countText,
+                style: theme.typography.micro.copyWith(color: fg),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

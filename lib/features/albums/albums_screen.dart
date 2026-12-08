@@ -15,6 +15,7 @@ import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
 import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
+import '../library/media_actions_helper.dart';
 
 class AlbumsScreen extends ConsumerWidget {
   const AlbumsScreen({super.key});
@@ -78,10 +79,27 @@ class AlbumsScreen extends ConsumerWidget {
                       ],
                     ),
                     if (canWrite)
-                      LumesteadButton(
-                        label: 'New album',
-                        leadingIcon: LumesteadIcons.add,
-                        onPressed: () => _openCreateAlbumDialog(context, ref),
+                      Wrap(
+                        spacing: LumesteadSpacing.xs,
+                        runSpacing: LumesteadSpacing.xs,
+                        children: [
+                          LumesteadButton(
+                            label: 'New folder',
+                            leadingIcon: LumesteadIcons.folder,
+                            variant: LumesteadButtonVariant.secondary,
+                            onPressed: () =>
+                                MediaActionsHelper.showCreateFolderDialog(
+                                  context,
+                                  ref,
+                                ),
+                          ),
+                          LumesteadButton(
+                            label: 'New album',
+                            leadingIcon: LumesteadIcons.add,
+                            onPressed: () =>
+                                _openCreateAlbumDialog(context, ref),
+                          ),
+                        ],
                       ),
                   ],
                 ),
@@ -107,12 +125,11 @@ class AlbumsScreen extends ConsumerWidget {
               byId: byId,
               pad: pad,
             ),
-            ..._albumSection(
+            ..._foldersSection(
               context: context,
               ref: ref,
               repo: snapshot.repository,
-              title: 'Repository Folders',
-              albums: folders,
+              folders: folders,
               allItems: items,
               byId: byId,
               pad: pad,
@@ -124,6 +141,59 @@ class AlbumsScreen extends ConsumerWidget {
         );
       },
     );
+  }
+
+  List<Widget> _foldersSection({
+    required BuildContext context,
+    required WidgetRef ref,
+    required RepositoryDescriptor repo,
+    required List<Album> folders,
+    required List<MediaItem> allItems,
+    required Map<String, MediaItem> byId,
+    required double pad,
+  }) {
+    if (folders.isNotEmpty) {
+      return _albumSection(
+        context: context,
+        ref: ref,
+        repo: repo,
+        title: 'Repository Folders',
+        albums: folders,
+        allItems: allItems,
+        byId: byId,
+        pad: pad,
+      );
+    }
+    final theme = LumesteadTheme.of(context);
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            pad,
+            LumesteadSpacing.md,
+            pad,
+            LumesteadSpacing.sm,
+          ),
+          child: Text(
+            'Repository Folders',
+            style: theme.typography.titleMedium,
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: LumesteadStateView(
+            kind: LumesteadStateKind.empty,
+            title: 'No folders yet. Create one.',
+            message: 'Folders are derived directly from your repository directory tree.',
+            primaryActionLabel: 'New folder',
+            onPrimaryAction: () =>
+                MediaActionsHelper.showCreateFolderDialog(context, ref),
+          ),
+        ),
+      ),
+    ];
   }
 
   List<Widget> _albumSection({
@@ -226,14 +296,14 @@ class AlbumsScreen extends ConsumerWidget {
         LumesteadButton(
           label: 'Cancel',
           variant: LumesteadButtonVariant.secondary,
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
         ),
         LumesteadButton(
           label: 'Create album',
           onPressed: () async {
             final trimmed = nameCtrl.text.trim();
             if (trimmed.isEmpty) return;
-            Navigator.of(context).pop();
+            Navigator.of(context, rootNavigator: true).pop();
             await ref
                 .read(libraryControllerProvider.notifier)
                 .createAlbum(trimmed, description: descCtrl.text.trim());

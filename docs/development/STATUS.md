@@ -1,6 +1,6 @@
 # Lumestead — Verification & Feature Status (`STATUS.md`)
 
-Last updated: **2026-12-05** (Phase 4 branch `phase-4`)
+Last updated: **2026-12-06** (Phase 4 branch `phase-4`)
 
 Legend:
 - **Not planned** — Out of scope (`ios/` kept dormant; no CI job or support claims).
@@ -21,6 +21,7 @@ Legend:
 | Android Hardened Release APK / AAB / Split | **Verified** (APK/AAB + Emulator) | `build.gradle.kts` R8/shrinkResources, `proguard-rules.pro` | Universal APK `102.7 MB`; `--split-per-abi`: `armeabi-v7a` `32.1 MB`, `arm64-v8a` `34.5 MB`, `x86_64` `39.0 MB`; AAB `79.1 MB`; `aapt2` audited |
 | iOS Target | **Not planned** | Out of scope (`build-ios-unsigned` removed from CI; `ios/` kept dormant) | Not built or supported |
 | Hosted Web WASM, JS Fallback, Public Demo & `web_auth` | **Verified** (Chrome, Edge, Automated Proxy Tests) | `services/web_auth/test/security.test.mjs` (`12/12` separately named tests covering cookies, PKCE state/replay, open redirect, CSRF, headers, rate limit, SSRF, `405`, `no-store`/`no-cache`, monthly 10 GB cap 80%/100%, persistence, rollover, daily IP/user caps, `413` max blob) + `web_demo_modes_and_budget_test.dart` | `verify_web_targets.mjs` headless Chrome & Edge CDP on WASM + JS fallback (`0` uncaught exceptions, IndexedDB reload persistence, CORS verification against `api.github.com` & `raw.githubusercontent.com`, live `405` & headers) |
+| Real Git Folders (`.gitkeep`) & Zero-Upload Move | **Verified** (Win, And emulator) / **Unverified** (Web) / **Not planned** (iOS) | `phase4_folders_ui_test.dart` (`MediaValidator` path hardening, nested/Unicode/`.gitkeep` folder tree, collision `Keep both`, `0` `/git/blobs` uploads on move, Undo, editing-off & protected-branch guards), `flutter analyze --fatal-infos`, `flutter test` (`103` passed, `6` skipped live tests) | Windows `integration_test/folders_workflow_test.dart -d windows` (`2/2` passed; `docs/development/evidence/windows/folders_empty.png`, `folders_populated.png`); Android 35 emulator `flutter drive --driver=test_driver/folders_screenshot_driver.dart --target=integration_test/folders_workflow_test.dart` (`All tests passed!`; `docs/development/evidence/android/folders_empty.png`, `folders_populated.png`) |
 
 ## 2. Explicit Unverified Runtime Items (`unverified`)
 

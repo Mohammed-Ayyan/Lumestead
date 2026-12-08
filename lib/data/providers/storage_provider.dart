@@ -114,6 +114,7 @@ class LibrarySnapshot {
     this.metadataRequiresNewerReader = false,
     this.minSupportedReader = 1,
     this.metadataWarnings = const [],
+    this.placeholderFolders = const [],
   });
 
   final RepositoryDescriptor repository;
@@ -126,6 +127,7 @@ class LibrarySnapshot {
   final bool metadataRequiresNewerReader;
   final int minSupportedReader;
   final List<String> metadataWarnings;
+  final List<String> placeholderFolders;
 }
 
 enum ThumbnailSize {
@@ -254,6 +256,12 @@ abstract interface class StorageProvider {
     required RepositoryDescriptor repo,
     required BranchDescriptor branch,
     required Map<MediaItem, String> destinationPathsByItem,
+  });
+
+  Future<String> createFolder({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required String folderPath,
   });
 
   Future<DeleteCommitReceipt> deleteItems({

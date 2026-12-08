@@ -190,7 +190,11 @@ void main() {
         expect(snap.hasLumesteadFolder, isFalse);
         expect(snap.metadataRequiresNewerReader, isFalse);
         expect(snap.items.length, 1);
-        expect(snap.albums, isEmpty);
+        expect(snap.albums.where((a) => a.kind != AlbumKind.folder), isEmpty);
+        expect(
+          snap.albums.where((a) => a.kind == AlbumKind.folder).single.name,
+          'photos',
+        );
       },
     );
 
@@ -231,8 +235,11 @@ void main() {
       final snap = await storage.loadLibrary(repo: repo, branch: branch);
       expect(snap.metadataRequiresNewerReader, isTrue);
       expect(snap.minSupportedReader, 99);
-      expect(snap.albums.single.kind, AlbumKind.smart);
-      expect(snap.albums.single.name, 'Best Shots');
+      final nonFolder = snap.albums
+          .where((a) => a.kind != AlbumKind.folder)
+          .toList();
+      expect(nonFolder.single.kind, AlbumKind.smart);
+      expect(nonFolder.single.name, 'Best Shots');
 
       await expectLater(
         storage.createAlbum(repo: repo, branch: branch, name: 'Should Fail'),

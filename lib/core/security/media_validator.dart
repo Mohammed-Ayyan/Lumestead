@@ -34,11 +34,22 @@ class MediaValidationResult {
   bool get hasWarnings => has50MiBWarning;
 }
 
+class FolderValidationResult {
+  const FolderValidationResult({this.normalizedPath, this.errorMessage});
+
+  final String? normalizedPath;
+  final String? errorMessage;
+
+  bool get isValid => normalizedPath != null && errorMessage == null;
+}
+
 /// Validates and normalizes repository media paths and Git size guardrails.
 class MediaValidator {
   const MediaValidator._();
 
   static const int maxRepoPathLength = 240;
+  static const int maxFolderPathLength = 220;
+  static final RegExp _invalidSegmentChars = RegExp(r'[<>:"|?*]');
 
   static const Set<String> allowedImageExtensions = {
     'jpg',
@@ -129,6 +140,115 @@ class MediaValidator {
           : normalized,
       issues: issues,
     );
+  }
+
+  /// Validates a user-chosen repository folder path with explicit reasons for
+  /// Windows reserved names, trailing dots/spaces, invalid slashes, length,
+  /// NFC normalization, and case-insensitive collisions.
+  static FolderValidationResult validateFolderPath(
+    String rawPath, {
+    Iterable<String> existingFolders = const [],
+  }) {
+    if (rawPath.contains('\u0000') || _containsUnsafeUnicode(rawPath)) {
+      return const FolderValidationResult(
+        errorMessage: 'Folder name contains unsupported control or directional characters.',
+      );
+    }
+    if (rawPath.contains('\\')) {
+      return const FolderValidationResult(
+        errorMessage: 'Use "/" instead of "\\" for nested folder paths.',
+      );
+    }
+    if (rawPath.trim().isEmpty) {
+      return const FolderValidationResult(errorMessage: 'Enter a folder name.');
+    }
+    if (rawPath.startsWith('/') ||
+        rawPath.endsWith('/') ||
+        rawPath.contains('//')) {
+      return const FolderValidationResult(
+        errorMessage: 'Use "/" only between nested folders (no leading, trailing, or repeated slashes).',
+      );
+    }
+
+    final segments = rawPath.split('/');
+    final normalizedSegments = <String>[];
+    for (final rawSeg in segments) {
+      if (rawSeg.trim().isEmpty) {
+        return const FolderValidationResult(
+          errorMessage: 'Folder path segments cannot be empty.',
+        );
+      }
+      if (rawSeg != rawSeg.trimLeft() || RegExp(r'[. ]+$').hasMatch(rawSeg)) {
+        return const FolderValidationResult(
+          errorMessage: 'Folder names cannot start with a space or end with a dot or space.',
+        );
+      }
+      if (rawSeg == '.' || rawSeg == '..') {
+        return const FolderValidationResult(
+          errorMessage: 'Folder name cannot be "." or "..".',
+        );
+      }
+      if (_invalidSegmentChars.hasMatch(rawSeg)) {
+        return const FolderValidationResult(
+          errorMessage:
+              'Folder name contains invalid characters (< > : " | ? *).',
+        );
+      }
+      final nfc = _normalizeLatinNfc(rawSeg);
+      if (nfc == '.git' || nfc == '.lumestead') {
+        return const FolderValidationResult(
+          errorMessage:
+              '".git" and ".lumestead" are reserved repository folders.',
+        );
+      }
+      final dot = nfc.indexOf('.');
+      final stem = dot == -1 ? nfc : nfc.substring(0, dot);
+      if (_windowsReservedNames.contains(stem.toUpperCase())) {
+        return FolderValidationResult(
+          errorMessage:
+              'Folder name "$nfc" is reserved on Windows. Choose another name.',
+        );
+      }
+      normalizedSegments.add(nfc);
+    }
+
+    final joined = normalizedSegments.join('/');
+    if (joined.length > maxFolderPathLength) {
+      return const FolderValidationResult(
+        errorMessage:
+            'Folder path is too long (maximum $maxFolderPathLength characters).',
+      );
+    }
+
+    final lower = joined.toLowerCase();
+    for (final existing in existingFolders) {
+      final cleanExisting = existing.replaceFirst(RegExp(r'^/+|/+$'), '');
+      if (cleanExisting.toLowerCase() == lower) {
+        return FolderValidationResult(
+          errorMessage: 'Folder "$joined" already exists.',
+        );
+      }
+    }
+
+    return FolderValidationResult(normalizedPath: joined);
+  }
+
+  /// Validates an existing repository media destination path during move/rename
+  /// (without size limits since the blob already exists in Git).
+  static FolderValidationResult validateMoveTargetPath(String rawPath) {
+    final clean = rawPath.trim();
+    if (clean.isEmpty) {
+      return const FolderValidationResult(
+        errorMessage: 'Destination path cannot be empty.',
+      );
+    }
+    final normalized = normalizeRepoPath(clean);
+    if (normalized == null || !isSupportedMediaPath(normalized)) {
+      return FolderValidationResult(
+        errorMessage: 'Invalid destination path "$rawPath".',
+      );
+    }
+    return FolderValidationResult(normalizedPath: normalized);
   }
 
   /// Normalizes a repository-relative path and rejects traversal or control

@@ -247,12 +247,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           LumesteadButton(
             label: 'Cancel',
             variant: LumesteadButtonVariant.secondary,
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop(false),
           ),
           LumesteadButton(
             label: 'I understand the risks',
             variant: LumesteadButtonVariant.danger,
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop(true),
           ),
         ],
       );

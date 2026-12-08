@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/folders/folder_tree.dart';
 import '../../../core/logging/sensitive_redactor.dart';
 import '../../../core/security/media_validator.dart';
 import '../../../domain/models/album.dart';
@@ -549,7 +550,6 @@ class GitHubStorageProvider implements StorageProvider {
           in manifestResult?.smartAlbums ?? const <ManifestSmartAlbumEntry>[])
         if (!s.deleted) s.toAlbum(),
     ];
-    final albums = [...curatedAlbums, ...smartAlbums];
 
     // Preserve any previously extracted real EXIF/dimensions from local cache
     final priorSnapshot =
@@ -565,11 +565,21 @@ class GitHubStorageProvider implements StorageProvider {
 
     final normalizedRoot =
         MediaValidator.normalizeRepoPath(mediaRootPath) ?? '';
+    final placeholderFolders = extractPlaceholderFolderPaths(entries)
+        .where(
+          (dir) =>
+              normalizedRoot.isEmpty ||
+              dir == normalizedRoot ||
+              dir.startsWith('$normalizedRoot/'),
+        )
+        .toList(growable: false);
+
     final items = <MediaItem>[];
     for (final entry in entries) {
       if (entry['type'] != 'blob') continue;
       final path = entry['path'] as String? ?? '';
       if (path.startsWith('.lumestead/')) continue;
+      if (path == '.gitkeep' || path.endsWith('/.gitkeep')) continue;
       if (normalizedRoot.isNotEmpty &&
           path != normalizedRoot &&
           !path.startsWith('$normalizedRoot/')) {
@@ -602,6 +612,13 @@ class GitHubStorageProvider implements StorageProvider {
       );
     }
 
+    final folderNodes = deriveFolderTree(
+      mediaPaths: items.map((m) => m.path),
+      placeholderFolderPaths: placeholderFolders,
+    );
+    final folderAlbums = buildFolderAlbums(folderNodes);
+    final albums = [...curatedAlbums, ...smartAlbums, ...folderAlbums];
+
     final snapshot = LibrarySnapshot(
       repository: repo,
       branch: branch,
@@ -613,6 +630,7 @@ class GitHubStorageProvider implements StorageProvider {
       metadataRequiresNewerReader: requiresNewer,
       minSupportedReader: minReader,
       metadataWarnings: List.unmodifiable(metadataWarnings),
+      placeholderFolders: placeholderFolders,
     );
     _snapshotCache[cacheKey] = snapshot;
     await localDb?.saveLibrarySnapshot(
@@ -623,20 +641,18 @@ class GitHubStorageProvider implements StorageProvider {
     return snapshot;
   }
 
-  /// Extracts unique folder paths present across the current cached tree/snapshot.
+  /// Extracts all nested + `.gitkeep` folder paths present across [snapshot].
   List<String> listFoldersFromSnapshot(LibrarySnapshot snapshot) {
-    final dirs = <String>{};
-    for (final item in snapshot.items) {
-      final parts = item.path.split('/');
-      if (parts.length > 1) {
-        dirs.add(parts.first);
-        if (parts.length > 2) {
-          dirs.add('${parts[0]}/${parts[1]}');
-        }
-      }
-    }
-    final sorted = dirs.toList()..sort();
-    return sorted;
+    final albumEmptyDirs = snapshot.albums
+        .where((a) => a.kind == AlbumKind.folder && a.folderPrefix != null)
+        .map((a) => a.folderPrefix!.replaceFirst(RegExp(r'^/+|/+$'), ''));
+    return deriveFolderTree(
+      mediaPaths: snapshot.items.map((m) => m.path),
+      placeholderFolderPaths: [
+        ...snapshot.placeholderFolders,
+        ...albumEmptyDirs,
+      ],
+    ).map((n) => n.path).toList(growable: false);
   }
 
   /// Fallback breadth-first non-recursive traversal when GitHub truncates
@@ -1298,14 +1314,12 @@ class GitHubStorageProvider implements StorageProvider {
 
     final moves = <({MediaItem item, String newPath})>[];
     for (final entry in destinationPathsByItem.entries) {
-      final validation = MediaValidator.validateUpload(
-        relativePath: entry.value,
-        sizeBytes: entry.key.sizeBytes,
-      );
-      if (!validation.isAllowed || validation.normalizedPath == null) {
+      final validation = MediaValidator.validateMoveTargetPath(entry.value);
+      if (!validation.isValid || validation.normalizedPath == null) {
         throw GitHubStorageException(
           422,
-          'Invalid destination path "${entry.value}"',
+          validation.errorMessage ??
+              'Invalid destination path "${entry.value}"',
         );
       }
       moves.add((item: entry.key, newPath: validation.normalizedPath!));
@@ -1437,6 +1451,54 @@ class GitHubStorageProvider implements StorageProvider {
               .replaceFirst(RegExp(r'\.[^.]+$'), ''),
         ),
     ];
+  }
+
+  @override
+  Future<String> createFolder({
+    required RepositoryDescriptor repo,
+    required BranchDescriptor branch,
+    required String folderPath,
+  }) async {
+    _assertWritable(repo);
+    final check = MediaValidator.validateFolderPath(folderPath);
+    if (!check.isValid || check.normalizedPath == null) {
+      throw GitHubStorageException(
+        422,
+        check.errorMessage ?? 'Invalid folder name "$folderPath".',
+      );
+    }
+    final cleanFolder = check.normalizedPath!;
+    final result = await _commitWithConflictRetry(
+      repo: repo,
+      branchName: branch.name,
+      commitMessage: 'Lumestead: create folder $cleanFolder',
+      buildChanges: (_, treeEntries) async {
+        final mediaPaths = <String>[
+          for (final e in treeEntries)
+            if (e['type'] == 'blob' &&
+                !(e['path'] as String? ?? '').startsWith('.lumestead/') &&
+                !(e['path'] as String? ?? '').endsWith('.gitkeep'))
+              e['path'] as String,
+        ];
+        final emptyDirs = extractPlaceholderFolderPaths(treeEntries);
+        final existingDirs = deriveFolderTree(
+          mediaPaths: mediaPaths,
+          placeholderFolderPaths: emptyDirs,
+        ).map((n) => n.path);
+        final liveCheck = MediaValidator.validateFolderPath(
+          cleanFolder,
+          existingFolders: existingDirs,
+        );
+        if (!liveCheck.isValid) {
+          throw GitHubStorageException(
+            409,
+            liveCheck.errorMessage ?? 'Folder "$cleanFolder" already exists.',
+          );
+        }
+        return {'$cleanFolder/.gitkeep': const <int>[]};
+      },
+    );
+    return result.commitSha;
   }
 
   @override

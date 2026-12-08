@@ -86,7 +86,7 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
           LumesteadErrorKind.managementPermissionRequired,
         ),
         onPrimaryFix: () {
-          Navigator.of(context).pop();
+          Navigator.of(context, rootNavigator: true).pop();
           context.go('/settings');
         },
       );
