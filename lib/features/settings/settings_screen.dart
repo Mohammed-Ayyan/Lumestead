@@ -10,6 +10,7 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/user_facing_error.dart';
 import '../../data/providers/github/connection_diagnostics.dart';
 import '../../data/providers/github/github_auth_service.dart';
+import '../../data/providers/google_drive/google_drive_models.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_input.dart';
 import '../../design_system/components/lumestead_state_view.dart';
@@ -184,6 +185,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: LumesteadSpacing.lg),
+              if (!isHostedWeb) ...[
+                _GoogleDriveAccountsSection(
+                  onToast: (msg, {bool isError = false}) => ref
+                      .read(toastQueueProvider.notifier)
+                      .show(
+                        msg,
+                        tone: isError
+                            ? LumesteadToastTone.danger
+                            : LumesteadToastTone.success,
+                      ),
+                ),
+                const SizedBox(height: LumesteadSpacing.lg),
+              ],
               _SettingsSection(
                 title: 'Editing & Repository Writes',
                 children: [
@@ -683,6 +697,194 @@ class _SettingsTile extends StatelessWidget {
         if (trailing != null) ...[
           const SizedBox(width: LumesteadSpacing.md),
           trailing!,
+        ],
+      ],
+    );
+  }
+}
+
+class _GoogleDriveAccountsSection extends ConsumerStatefulWidget {
+  const _GoogleDriveAccountsSection({required this.onToast});
+
+  final void Function(String msg, {bool isError}) onToast;
+
+  @override
+  ConsumerState<_GoogleDriveAccountsSection> createState() =>
+      _GoogleDriveAccountsSectionState();
+}
+
+class _GoogleDriveAccountsSectionState
+    extends ConsumerState<_GoogleDriveAccountsSection> {
+  bool _connecting = false;
+
+  Future<void> _connect() async {
+    setState(() => _connecting = true);
+    try {
+      final acct = await ref
+          .read(googleAccountsProvider.notifier)
+          .connectNewAccount();
+      if (!mounted) return;
+      widget.onToast('Connected Google Drive (${acct.email})');
+    } catch (e) {
+      if (!mounted) return;
+      widget.onToast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = LumesteadTheme.of(context);
+    final colors = theme.colors;
+    final accounts = ref.watch(googleAccountsProvider);
+    final oauthConfigured = ref.watch(googleOAuthServiceProvider).isConfigured;
+
+    return _SettingsSection(
+      title: 'Google Drive Accounts (${accounts.length} connected)',
+      children: [
+        Text(
+          'Connect multiple Google accounts to browse, organize, or store files larger than GitHub\'s 100 MB limit. ${DriveQuotaInfo.sharedStorageExplanation}',
+          style: theme.typography.caption,
+        ),
+        const SizedBox(height: LumesteadSpacing.sm),
+        if (!oauthConfigured) ...[
+          Container(
+            padding: const EdgeInsets.all(LumesteadSpacing.sm),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: LumesteadRadius.mdAll,
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Text(
+              'Google OAuth Client ID is not configured for this build. Provide LUMESTEAD_GOOGLE_WINDOWS_CLIENT_ID / LUMESTEAD_GOOGLE_ANDROID_CLIENT_ID via --dart-define.',
+              style: theme.typography.caption,
+            ),
+          ),
+          const SizedBox(height: LumesteadSpacing.sm),
+        ],
+        Wrap(
+          spacing: LumesteadSpacing.xs,
+          runSpacing: LumesteadSpacing.xs,
+          children: [
+            LumesteadButton(
+              label: _connecting ? 'Connecting…' : 'Connect Google Account',
+              leadingIcon: LumesteadIcons.add,
+              isLoading: _connecting,
+              onPressed: (_connecting || !oauthConfigured) ? null : _connect,
+            ),
+          ],
+        ),
+        for (final acct in accounts) ...[
+          const SizedBox(height: LumesteadSpacing.sm),
+          Container(
+            padding: const EdgeInsets.all(LumesteadSpacing.sm),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: LumesteadRadius.mdAll,
+              border: Border.all(
+                color: acct.needsReauth || acct.isQuotaExhausted
+                    ? colors.warning
+                    : colors.hairline,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            acct.effectiveName,
+                            style: theme.typography.labelMedium,
+                          ),
+                          Text(acct.email, style: theme.typography.caption),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      acct.needsReauth
+                          ? 'Reconnect needed'
+                          : (acct.isQuotaExhausted ? 'Storage full' : 'Synced'),
+                      style: theme.typography.caption.copyWith(
+                        color: acct.needsReauth || acct.isQuotaExhausted
+                            ? colors.warning
+                            : colors.accentPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                if (acct.quota != null) ...[
+                  const SizedBox(height: LumesteadSpacing.xs),
+                  Text(
+                    '${acct.quota!.summaryLabel} (shared across Drive, Gmail & Photos)',
+                    style: theme.typography.caption,
+                  ),
+                  if (acct.quota!.isApproachingLimit) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      acct.quota!.isExhausted
+                          ? 'Storage limit reached. Choose another account for new uploads.'
+                          : 'Approaching Google account storage limit.',
+                      style: theme.typography.caption.copyWith(
+                        color: colors.warning,
+                      ),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: LumesteadSpacing.xs),
+                Wrap(
+                  spacing: LumesteadSpacing.xs,
+                  runSpacing: LumesteadSpacing.xs,
+                  children: [
+                    if (acct.needsReauth)
+                      LumesteadButton(
+                        label: 'Reconnect',
+                        variant: LumesteadButtonVariant.secondary,
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(googleAccountsProvider.notifier)
+                                .reconnectAccount(acct.accountId);
+                            widget.onToast('Reconnected ${acct.email}');
+                          } catch (e) {
+                            widget.onToast('$e', isError: true);
+                          }
+                        },
+                      )
+                    else
+                      LumesteadButton(
+                        label: 'Refresh quota',
+                        variant: LumesteadButtonVariant.ghost,
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(googleDriveStorageProvider)
+                                .fetchQuota(acct.accountId);
+                            widget.onToast('Refreshed ${acct.email}');
+                          } catch (e) {
+                            widget.onToast('$e', isError: true);
+                          }
+                        },
+                      ),
+                    LumesteadButton(
+                      label: 'Disconnect',
+                      variant: LumesteadButtonVariant.danger,
+                      onPressed: () async {
+                        await ref
+                            .read(googleAccountsProvider.notifier)
+                            .disconnectAccount(acct.accountId);
+                        widget.onToast('Disconnected ${acct.email}');
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ],
     );

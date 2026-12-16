@@ -11,7 +11,10 @@ import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/user_facing_error.dart';
 import '../../core/folders/folder_tree.dart';
+import '../../data/providers/composite_storage_provider.dart';
 import '../../data/providers/github/github_storage_provider.dart';
+import '../../data/providers/google_drive/google_drive_models.dart';
+import '../../data/providers/google_drive/google_drive_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
@@ -241,8 +244,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
-    if (authState.status == AuthStatus.reauthRequired ||
-        !authState.isAuthenticated) {
+    final hasGoogleAccounts = ref.watch(
+      googleAccountsProvider.select((list) => list.isNotEmpty),
+    );
+    if (!hasGoogleAccounts &&
+        (authState.status == AuthStatus.reauthRequired ||
+            !authState.isAuthenticated)) {
       final appSlug = ref.watch(githubAppSlugProvider);
       final isReauth = authState.status == AuthStatus.reauthRequired;
       final err =
@@ -485,6 +492,55 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                         if (!widget.favoritesOnlyView &&
                             !widget.timelineMode &&
+                            ref.watch(googleAccountsProvider).isNotEmpty) ...[
+                          const SizedBox(height: LumesteadSpacing.xs),
+                          _SourceFilterStrip(
+                            googleAccounts: ref.watch(googleAccountsProvider),
+                            selectedSource: ref.watch(sourceFilterProvider),
+                            onSelect: (src) {
+                              ref
+                                  .read(sourceFilterProvider.notifier)
+                                  .select(src);
+                              final notifier = ref.read(
+                                selectedRepoOverrideProvider.notifier,
+                              );
+                              final override = ref.read(
+                                selectedRepoOverrideProvider,
+                              );
+                              final needsUnifiedSwitch =
+                                  override == null ||
+                                  GoogleDriveStorageProvider.isGoogleDriveRepo(
+                                    override,
+                                  ) ||
+                                  (notifier.explicitSingleSource &&
+                                      src != 'github');
+                              if (needsUnifiedSwitch &&
+                                  (override == null ||
+                                      !CompositeStorageProvider.isUnifiedRepo(
+                                        override,
+                                      ))) {
+                                notifier.promoteUnifiedInMemory();
+                              }
+                            },
+                          ),
+                        ],
+                        if (snapshot.metadataWarnings.isNotEmpty) ...[
+                          const SizedBox(height: LumesteadSpacing.xs),
+                          Container(
+                            padding: const EdgeInsets.all(LumesteadSpacing.sm),
+                            decoration: BoxDecoration(
+                              color: theme.colors.surfaceRaised,
+                              borderRadius: LumesteadRadius.mdAll,
+                              border: Border.all(color: theme.colors.warning),
+                            ),
+                            child: Text(
+                              snapshot.metadataWarnings.join(' · '),
+                              style: theme.typography.caption,
+                            ),
+                          ),
+                        ],
+                        if (!widget.favoritesOnlyView &&
+                            !widget.timelineMode &&
                             !theme.isExpanded) ...[
                           const SizedBox(height: LumesteadSpacing.xxs),
                           _LibraryFoldersStrip(
@@ -519,30 +575,71 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 if (items.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: LumesteadStateView(
-                      kind: LumesteadStateKind.empty,
-                      title: widget.favoritesOnlyView
-                          ? 'No favourites yet'
-                          : (selectedFolder != null
-                                ? 'Folder "$selectedFolder" is empty'
-                                : 'No matching memories'),
-                      message: widget.favoritesOnlyView
-                          ? 'Mark photographs or clips as favourites to curate them here.'
-                          : (selectedFolder != null
-                                ? 'This folder has no photos or videos matching the active filters.'
-                                : 'Try clearing your search query or switching media filters.'),
-                      primaryActionLabel: selectedFolder != null
-                          ? 'Show all folders'
-                          : 'Reset filters',
-                      onPrimaryAction: () {
-                        _searchController.clear();
-                        ref.read(searchQueryProvider.notifier).setQuery('');
-                        ref
-                            .read(selectedFolderFilterProvider.notifier)
-                            .select(null);
-                        ref
-                            .read(mediaFilterProvider.notifier)
-                            .setFilter(MediaFilterType.all);
+                    child: Builder(
+                      builder: (context) {
+                        final hasQueryOrFilter =
+                            activeFilter != MediaFilterType.all ||
+                            _searchController.text.trim().isNotEmpty;
+                        final selectedSource = ref.watch(sourceFilterProvider);
+                        final sourceHasAny = selectedSource == null
+                            ? snapshot.items.isNotEmpty
+                            : snapshot.items.any((m) {
+                                if (selectedSource == 'github') {
+                                  return !m.isGoogleDrive;
+                                }
+                                if (selectedSource.startsWith('gdrive:')) {
+                                  return m.isGoogleDrive &&
+                                      m.accountId ==
+                                          selectedSource.substring(
+                                            'gdrive:'.length,
+                                          );
+                                }
+                                return true;
+                              });
+                        final isTrulyEmptySource =
+                            !widget.favoritesOnlyView &&
+                            selectedFolder == null &&
+                            !hasQueryOrFilter &&
+                            !sourceHasAny;
+
+                        if (isTrulyEmptySource) {
+                          return LumesteadStateView(
+                            kind: LumesteadStateKind.empty,
+                            title: 'No photos or videos yet',
+                            message: 'This account or library does not contain any supported photos or videos yet.',
+                            primaryActionLabel: 'Refresh library',
+                            onPrimaryAction: () => ref
+                                .read(libraryControllerProvider.notifier)
+                                .refresh(),
+                          );
+                        }
+
+                        return LumesteadStateView(
+                          kind: LumesteadStateKind.empty,
+                          title: widget.favoritesOnlyView
+                              ? 'No favourites yet'
+                              : (selectedFolder != null
+                                    ? 'Folder "$selectedFolder" is empty'
+                                    : 'No matching memories'),
+                          message: widget.favoritesOnlyView
+                              ? 'Mark photographs or clips as favourites to curate them here.'
+                              : (selectedFolder != null
+                                    ? 'This folder has no photos or videos matching the active filters.'
+                                    : 'Try clearing your search query or switching media filters.'),
+                          primaryActionLabel: selectedFolder != null
+                              ? 'Show all folders'
+                              : 'Reset filters',
+                          onPrimaryAction: () {
+                            _searchController.clear();
+                            ref.read(searchQueryProvider.notifier).setQuery('');
+                            ref
+                                .read(selectedFolderFilterProvider.notifier)
+                                .select(null);
+                            ref
+                                .read(mediaFilterProvider.notifier)
+                                .setFilter(MediaFilterType.all);
+                          },
+                        );
                       },
                     ),
                   )
@@ -1670,6 +1767,47 @@ class _ActiveFolderChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SourceFilterStrip extends StatelessWidget {
+  const _SourceFilterStrip({
+    required this.googleAccounts,
+    required this.selectedSource,
+    required this.onSelect,
+  });
+
+  final List<GoogleAccountDescriptor> googleAccounts;
+  final String? selectedSource;
+  final void Function(String? sourceKey) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = <(String?, String)>[
+      (null, 'All Sources'),
+      ('github', 'GitHub'),
+      for (final acct in googleAccounts)
+        (
+          GoogleDriveStorageProvider.repoIdForAccount(acct.accountId),
+          'Drive · ${acct.email}',
+        ),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (key, label) in chips) ...[
+            _FolderChip(
+              label: label,
+              selected: selectedSource == key,
+              onTap: () => onSelect(key),
+            ),
+            const SizedBox(width: LumesteadSpacing.xs),
+          ],
+        ],
       ),
     );
   }

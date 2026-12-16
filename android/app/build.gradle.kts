@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -29,6 +30,28 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        val dartDefinesRaw = project.findProperty("dart-defines") as String?
+        var googleRedirectScheme = "app.lumestead.client"
+        var derivedFromClientId = false
+        if (dartDefinesRaw != null) {
+            for (entry in dartDefinesRaw.split(",")) {
+                val decoded = String(Base64.getDecoder().decode(entry))
+                if (decoded.startsWith("LUMESTEAD_GOOGLE_ANDROID_CLIENT_ID=")) {
+                    val cid = decoded.substringAfter("=").trim()
+                    if (cid.endsWith(".apps.googleusercontent.com")) {
+                        val prefix = cid.removeSuffix(".apps.googleusercontent.com")
+                        if (prefix.isNotEmpty()) {
+                            googleRedirectScheme = "com.googleusercontent.apps.$prefix"
+                            derivedFromClientId = true
+                        }
+                    }
+                } else if (!derivedFromClientId && decoded.startsWith("LUMESTEAD_GOOGLE_ANDROID_REDIRECT_SCHEME=")) {
+                    val custom = decoded.substringAfter("=").trim()
+                    if (custom.isNotEmpty()) googleRedirectScheme = custom
+                }
+            }
+        }
+        manifestPlaceholders["googleAndroidRedirectScheme"] = googleRedirectScheme
     }
 
     signingConfigs {

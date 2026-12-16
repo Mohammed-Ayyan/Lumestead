@@ -86,5 +86,32 @@ class AppConfig {
 
   static const int maxUploadFileBytes = 100 * 1024 * 1024; // 100 MiB Git limit
   static const int warnUploadFileBytes = 50 * 1024 * 1024; // 50 MiB Git warning
+  static const int githubSafeLimitBytes =
+      95 * 1024 * 1024; // 95 MiB safety threshold
   static const int massDeleteConfirmThreshold = 25;
+
+  // Google Drive OAuth Client IDs (supplied via --dart-define; never embed secrets).
+  static const String googleWindowsClientId = String.fromEnvironment(
+    'LUMESTEAD_GOOGLE_WINDOWS_CLIENT_ID',
+    defaultValue: '',
+  );
+  static const String googleWindowsClientSecret = String.fromEnvironment(
+    'LUMESTEAD_GOOGLE_WINDOWS_CLIENT_SECRET',
+    defaultValue: '',
+  );
+  static const String googleAndroidClientId = String.fromEnvironment(
+    'LUMESTEAD_GOOGLE_ANDROID_CLIENT_ID',
+    defaultValue: '',
+  );
+  static const String googleAndroidRedirectScheme = String.fromEnvironment(
+    'LUMESTEAD_GOOGLE_ANDROID_REDIRECT_SCHEME',
+    defaultValue: 'app.lumestead.client',
+  );
+
+  static const List<String> googleDriveScopes = [
+    'openid',
+    'email',
+    'profile',
+    'https://www.googleapis.com/auth/drive',
+  ];
 }

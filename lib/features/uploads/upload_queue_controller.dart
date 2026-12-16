@@ -11,6 +11,8 @@ import '../../core/utils/git_blob_hash.dart';
 import '../../core/utils/jpeg_gps_stripper.dart';
 import '../../data/local/lumestead_database.dart';
 import '../../data/providers/github/github_storage_provider.dart';
+import '../../data/providers/google_drive/google_drive_models.dart';
+import '../../data/providers/google_drive/google_drive_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../domain/models/media_item.dart';
 import '../../platform/file_transfer/file_transfer_adapter.dart';
@@ -198,10 +200,15 @@ class UploadQueueController extends Notifier<UploadQueueState> {
       final rawTarget = cleanFolder.isEmpty
           ? candidate.fileName
           : '$cleanFolder/${candidate.fileName}';
-      final validation = MediaValidator.validateUpload(
-        relativePath: rawTarget,
-        sizeBytes: candidate.sizeBytes,
-      );
+      final validation = GoogleDriveStorageProvider.isGoogleDriveRepo(repo)
+          ? MediaValidator.validateGoogleDriveUpload(
+              relativePath: rawTarget,
+              sizeBytes: candidate.sizeBytes,
+            )
+          : MediaValidator.validateUpload(
+              relativePath: rawTarget,
+              sizeBytes: candidate.sizeBytes,
+            );
 
       final id = 'up_${DateTime.now().microsecondsSinceEpoch}_${_seq++}';
       if (!validation.isAllowed || validation.normalizedPath == null) {
@@ -559,7 +566,8 @@ class UploadQueueController extends Notifier<UploadQueueState> {
             );
           }
           state = state.copyWith(lastCommitSha: receipt.commitSha);
-          if (storage.capabilities.providerId == 'github') {
+          if (!GoogleDriveStorageProvider.isGoogleDriveRepo(repo) &&
+              storage.capabilities.providerId == 'github') {
             ref
                 .read(writeActivityProvider.notifier)
                 .recordCommit(
@@ -585,11 +593,21 @@ class UploadQueueController extends Notifier<UploadQueueState> {
           }
           rethrow;
         } catch (e) {
-          final statusCode = e is GitHubStorageException ? e.statusCode : null;
-          final userErr = LumesteadUserError.fromException(
-            e,
-            statusCode: statusCode,
-          );
+          final statusCode = e is GitHubStorageException
+              ? e.statusCode
+              : (e is GoogleDriveStorageException ? e.statusCode : null);
+          final userErr = e is GoogleDriveStorageException
+              ? LumesteadUserError(
+                  kind: e.isAuthError
+                      ? LumesteadErrorKind.revoked
+                      : LumesteadErrorKind.unknown,
+                  title: e.isQuotaError
+                      ? 'Google Drive storage full'
+                      : 'Google Drive upload failed',
+                  message: e.message,
+                  primaryFixLabel: 'Retry',
+                )
+              : LumesteadUserError.fromException(e, statusCode: statusCode);
           for (final id in readyIds) {
             _updateAndPersist(
               repo.id,

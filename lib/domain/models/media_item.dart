@@ -95,6 +95,11 @@ class MediaItem {
     this.posterBlobSha,
     this.license,
     this.author,
+    this.providerId = 'github',
+    this.accountId,
+    this.accountLabel,
+    this.thumbnailUrl,
+    this.webViewUrl,
   });
 
   final String id;
@@ -115,6 +120,13 @@ class MediaItem {
   final String? posterBlobSha;
   final String? license;
   final String? author;
+  final String providerId;
+  final String? accountId;
+  final String? accountLabel;
+  final String? thumbnailUrl;
+  final String? webViewUrl;
+
+  bool get isGoogleDrive => providerId == 'google_drive';
 
   bool get isVideo => mediaType == MediaType.video;
   double get aspectRatio => height <= 0 ? 1.0 : width / height;
@@ -167,6 +179,11 @@ class MediaItem {
       posterBlobSha: posterBlobSha ?? this.posterBlobSha,
       license: license,
       author: author,
+      providerId: providerId,
+      accountId: accountId,
+      accountLabel: accountLabel,
+      thumbnailUrl: thumbnailUrl,
+      webViewUrl: webViewUrl,
     );
   }
 
@@ -189,6 +206,11 @@ class MediaItem {
     if (posterBlobSha != null) 'posterBlobSha': posterBlobSha,
     if (license != null) 'license': license,
     if (author != null) 'author': author,
+    if (providerId != 'github') 'providerId': providerId,
+    if (accountId != null) 'accountId': accountId,
+    if (accountLabel != null) 'accountLabel': accountLabel,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+    if (webViewUrl != null) 'webViewUrl': webViewUrl,
   };
 
   factory MediaItem.fromJson(Map<String, dynamic> json) {
@@ -216,6 +238,11 @@ class MediaItem {
       posterBlobSha: json['posterBlobSha'] as String?,
       license: json['license'] as String?,
       author: json['author'] as String?,
+      providerId: json['providerId'] as String? ?? 'github',
+      accountId: json['accountId'] as String?,
+      accountLabel: json['accountLabel'] as String?,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      webViewUrl: json['webViewUrl'] as String?,
     );
   }
 }

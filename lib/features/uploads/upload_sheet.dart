@@ -7,6 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/errors/user_facing_error.dart';
 import '../../core/security/media_validator.dart';
+import '../../data/providers/composite_storage_provider.dart';
+import '../../data/providers/google_drive/google_drive_models.dart';
+import '../../data/providers/google_drive/google_drive_storage_provider.dart';
+import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_button.dart';
 import '../../design_system/components/lumestead_cards.dart';
 import '../../design_system/components/lumestead_dialog.dart';
@@ -15,6 +19,7 @@ import '../../design_system/components/lumestead_input.dart';
 import '../../design_system/icons/lumestead_icons.dart';
 import '../../design_system/theme/lumestead_theme.dart';
 import '../../design_system/tokens/lumestead_spacing.dart';
+import '../../platform/file_transfer/file_transfer_adapter.dart';
 import 'upload_queue_controller.dart';
 import 'upload_queue_service.dart';
 
@@ -36,12 +41,17 @@ class _UploadQueueSheetBody extends ConsumerStatefulWidget {
 
 class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
   late final TextEditingController _folderController;
+  String? _selectedDestinationRepoId;
 
   @override
   void initState() {
     super.initState();
     final year = DateTime.now().year;
     _folderController = TextEditingController(text: 'photos/$year');
+    final active = ref.read(activeRepositoryProvider);
+    if (active != null && !CompositeStorageProvider.isUnifiedRepo(active)) {
+      _selectedDestinationRepoId = active.id;
+    }
   }
 
   @override
@@ -50,7 +60,28 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
     super.dispose();
   }
 
-  Future<void> _pickAndEnqueue() async {
+  RepositoryDescriptor? _resolveDestinationRepo(
+    List<RepositoryDescriptor> repos,
+    LibrarySnapshot? snapshot,
+  ) {
+    final concrete = repos
+        .where((r) => !CompositeStorageProvider.isUnifiedRepo(r))
+        .toList();
+    if (_selectedDestinationRepoId != null) {
+      final match = concrete.cast<RepositoryDescriptor?>().firstWhere(
+        (r) => r?.id == _selectedDestinationRepoId,
+        orElse: () => null,
+      );
+      if (match != null) return match;
+    }
+    if (snapshot != null &&
+        !CompositeStorageProvider.isUnifiedRepo(snapshot.repository)) {
+      return snapshot.repository;
+    }
+    return concrete.isNotEmpty ? concrete.first : null;
+  }
+
+  Future<void> _pickAndEnqueue(RepositoryDescriptor targetRepo) async {
     final snapshot = ref.read(libraryControllerProvider).value;
     if (snapshot == null) return;
     final transfer = ref.read(fileTransferAdapterProvider);
@@ -59,15 +90,206 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
 
     final folder =
         MediaValidator.normalizeRepoPath(_folderController.text) ?? 'photos';
+    final isDriveTarget = GoogleDriveStorageProvider.isGoogleDriveRepo(
+      targetRepo,
+    );
+
+    if (!isDriveTarget) {
+      final oversized = picked
+          .where((c) => MediaValidator.isOverGitHubSafetyThreshold(c.sizeBytes))
+          .toList();
+      if (oversized.isNotEmpty) {
+        final compatible = picked
+            .where(
+              (c) => !MediaValidator.isOverGitHubSafetyThreshold(c.sizeBytes),
+            )
+            .toList();
+        await _handleOversizedGitHubSelection(
+          githubRepo: targetRepo,
+          githubBranch: snapshot.branch,
+          compatible: compatible,
+          oversized: oversized,
+          folder: folder,
+          existingItems: snapshot.items,
+        );
+        return;
+      }
+    }
+
+    final targetBranch = isDriveTarget
+        ? const BranchDescriptor(
+            name: 'drive',
+            headCommitSha: 'drive-live',
+            isDefault: true,
+          )
+        : snapshot.branch;
+
     await ref
         .read(uploadQueueControllerProvider.notifier)
         .enqueueCandidates(
-          repo: snapshot.repository,
-          branch: snapshot.branch,
+          repo: targetRepo,
+          branch: targetBranch,
           candidates: picked,
           existingItems: snapshot.items,
           folderPrefix: folder,
         );
+  }
+
+  Future<void> _handleOversizedGitHubSelection({
+    required RepositoryDescriptor githubRepo,
+    required BranchDescriptor githubBranch,
+    required List<PickedMediaCandidate> compatible,
+    required List<PickedMediaCandidate> oversized,
+    required String folder,
+    required List<dynamic> existingItems,
+  }) async {
+    final hardRejected = oversized
+        .where((c) => MediaValidator.isOverGitHubHardLimit(c.sizeBytes))
+        .length;
+    final accounts = ref.read(googleAccountsProvider);
+    String? chosenAccountId = accounts.isNotEmpty
+        ? accounts.first.accountId
+        : null;
+
+    final choice = await showLumesteadDialog<String>(
+      context: context,
+      title: 'File exceeds GitHub\'s 100 MB limit',
+      body: StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final currentAccounts = ref.watch(googleAccountsProvider);
+          if (chosenAccountId == null && currentAccounts.isNotEmpty) {
+            chosenAccountId = currentAccounts.first.accountId;
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                hardRejected > 0
+                    ? '$hardRejected file(s) exceed GitHub\'s strict 100 MB per-file limit (safety threshold: 95 MiB). GitHub will reject them without modifying your repository.'
+                    : '${oversized.length} file(s) exceed the 95 MiB GitHub safety threshold (100 MB hard limit).',
+              ),
+              const SizedBox(height: LumesteadSpacing.sm),
+              const Text(
+                'Lumestead preserves original quality without recompressing. Route oversized files to Google Drive instead:',
+              ),
+              const SizedBox(height: LumesteadSpacing.sm),
+              if (currentAccounts.isEmpty)
+                LumesteadButton(
+                  label: 'Connect Google Account',
+                  leadingIcon: LumesteadIcons.add,
+                  onPressed: () async {
+                    try {
+                      final connected = await ref
+                          .read(googleAccountsProvider.notifier)
+                          .connectNewAccount();
+                      setDialogState(
+                        () => chosenAccountId = connected.accountId,
+                      );
+                    } catch (_) {}
+                  },
+                )
+              else
+                Wrap(
+                  spacing: LumesteadSpacing.xs,
+                  runSpacing: LumesteadSpacing.xs,
+                  children: [
+                    for (final a in currentAccounts)
+                      LumesteadButton(
+                        label: a.email,
+                        variant: chosenAccountId == a.accountId
+                            ? LumesteadButtonVariant.primary
+                            : LumesteadButtonVariant.secondary,
+                        onPressed: () =>
+                            setDialogState(() => chosenAccountId = a.accountId),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+      actions: [
+        LumesteadButton(
+          label: 'Cancel',
+          variant: LumesteadButtonVariant.ghost,
+          onPressed: () =>
+              Navigator.of(context, rootNavigator: true).pop('cancel'),
+        ),
+        if (compatible.isNotEmpty)
+          LumesteadButton(
+            label: 'Skip oversized (${compatible.length} to GitHub)',
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop('skip'),
+          ),
+        LumesteadButton(
+          label: compatible.isNotEmpty
+              ? 'Split: Drive + GitHub'
+              : 'Upload to Google Drive',
+          onPressed: () =>
+              Navigator.of(context, rootNavigator: true).pop('route_drive'),
+        ),
+      ],
+    );
+
+    if (!mounted || choice == null || choice == 'cancel') return;
+    if (choice == 'skip' && compatible.isNotEmpty) {
+      await ref
+          .read(uploadQueueControllerProvider.notifier)
+          .enqueueCandidates(
+            repo: githubRepo,
+            branch: githubBranch,
+            candidates: compatible,
+            existingItems: const [],
+            folderPrefix: folder,
+          );
+      return;
+    }
+
+    if (choice == 'route_drive' && chosenAccountId != null) {
+      final acct = ref
+          .read(googleAccountsProvider)
+          .cast<GoogleAccountDescriptor?>()
+          .firstWhere(
+            (a) => a?.accountId == chosenAccountId,
+            orElse: () => null,
+          );
+      if (acct == null) return;
+      final driveRepo = RepositoryDescriptor(
+        id: GoogleDriveStorageProvider.repoIdForAccount(acct.accountId),
+        owner: acct.email,
+        name: acct.effectiveName,
+        defaultBranch: 'drive',
+        visibility: RepositoryVisibility.privateRepo,
+        approxSizeBytes: acct.quota?.usedBytes ?? 0,
+      );
+      const driveBranch = BranchDescriptor(
+        name: 'drive',
+        headCommitSha: 'drive-live',
+        isDefault: true,
+      );
+      await ref
+          .read(uploadQueueControllerProvider.notifier)
+          .enqueueCandidates(
+            repo: driveRepo,
+            branch: driveBranch,
+            candidates: oversized,
+            existingItems: const [],
+            folderPrefix: folder,
+          );
+      if (compatible.isNotEmpty) {
+        await ref
+            .read(uploadQueueControllerProvider.notifier)
+            .enqueueCandidates(
+              repo: githubRepo,
+              branch: githubBranch,
+              candidates: compatible,
+              existingItems: const [],
+              folderPrefix: folder,
+            );
+      }
+    }
   }
 
   @override
@@ -76,11 +298,26 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
     final colors = theme.colors;
     final queue = ref.watch(uploadQueueControllerProvider);
     final snapshot = ref.watch(libraryControllerProvider).value;
+    final repos = ref.watch(repositoriesProvider).value ?? const [];
+    final googleAccounts = ref.watch(googleAccountsProvider);
+    final targetRepo = _resolveDestinationRepo(repos, snapshot);
+    final isDriveDest =
+        targetRepo != null &&
+        GoogleDriveStorageProvider.isGoogleDriveRepo(targetRepo);
+    final selectedDriveAccount = isDriveDest
+        ? googleAccounts.cast<GoogleAccountDescriptor?>().firstWhere(
+            (a) =>
+                a?.accountId ==
+                GoogleDriveStorageProvider.accountIdFromRepo(targetRepo),
+            orElse: () => null,
+          )
+        : null;
     final stripGps = ref.watch(stripLocationExifProvider);
     final commitThumbs = ref.watch(commitRepoThumbsProvider);
-    final canWrite = ref.watch(storageProvider).capabilities.canWrite;
+    final canWrite =
+        isDriveDest || ref.watch(storageProvider).capabilities.canWrite;
 
-    if (!canWrite) {
+    if (!canWrite && googleAccounts.isEmpty) {
       return LumesteadErrorBanner(
         error: LumesteadUserError.fromKind(
           LumesteadErrorKind.managementPermissionRequired,
@@ -92,11 +329,50 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
       );
     }
 
+    final destinationRepos = repos
+        .where((r) => !CompositeStorageProvider.isUnifiedRepo(r))
+        .toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (snapshot != null && snapshot.repository.isPublic) ...[
+        if (destinationRepos.isNotEmpty) ...[
+          Text('Upload destination', style: theme.typography.labelMedium),
+          const SizedBox(height: LumesteadSpacing.xs),
+          Wrap(
+            spacing: LumesteadSpacing.xs,
+            runSpacing: LumesteadSpacing.xs,
+            children: [
+              for (final r in destinationRepos)
+                LumesteadButton(
+                  label: GoogleDriveStorageProvider.isGoogleDriveRepo(r)
+                      ? 'Drive · ${r.owner}'
+                      : 'GitHub · ${r.fullName}',
+                  variant: targetRepo?.id == r.id
+                      ? LumesteadButtonVariant.primary
+                      : LumesteadButtonVariant.secondary,
+                  onPressed: () =>
+                      setState(() => _selectedDestinationRepoId = r.id),
+                ),
+            ],
+          ),
+          if (selectedDriveAccount?.quota != null) ...[
+            const SizedBox(height: LumesteadSpacing.xs),
+            Text(
+              '${selectedDriveAccount!.quota!.summaryLabel} · ${DriveQuotaInfo.sharedStorageExplanation}',
+              style: theme.typography.caption.copyWith(
+                color: selectedDriveAccount.quota!.isApproachingLimit
+                    ? colors.warning
+                    : null,
+              ),
+            ),
+          ],
+          const SizedBox(height: LumesteadSpacing.sm),
+        ],
+        if (snapshot != null &&
+            !isDriveDest &&
+            snapshot.repository.isPublic) ...[
           Container(
             padding: const EdgeInsets.all(LumesteadSpacing.sm),
             decoration: BoxDecoration(
@@ -160,7 +436,9 @@ class _UploadQueueSheetBodyState extends ConsumerState<_UploadQueueSheetBody> {
             LumesteadButton(
               label: 'Select photos & videos',
               leadingIcon: LumesteadIcons.upload,
-              onPressed: snapshot == null ? null : _pickAndEnqueue,
+              onPressed: (snapshot == null || targetRepo == null)
+                  ? null
+                  : () => _pickAndEnqueue(targetRepo),
             ),
             LumesteadButton(
               label: stripGps ? 'GPS strip: On' : 'GPS strip: Off',

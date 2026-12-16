@@ -62,3 +62,4 @@ spikes/**/.dart_tool/
 dist/
 test/golden/failures/
 assets/demo/videos/_tmp_*
+repo-reel-build/

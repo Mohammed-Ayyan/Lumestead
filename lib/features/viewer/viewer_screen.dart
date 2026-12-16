@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../data/providers/storage_provider.dart';
@@ -917,6 +918,29 @@ class _InspectorContent extends StatelessWidget {
             'Camera & EXIF tags unavailable or stripped.',
             style: theme.typography.caption,
           ),
+        const SizedBox(height: LumesteadSpacing.md),
+        Text('Storage Provider', style: theme.typography.titleMedium),
+        const SizedBox(height: LumesteadSpacing.sm),
+        _MetaRow(
+          label: 'Provider',
+          value: item.isGoogleDrive ? 'Google Drive' : 'GitHub',
+        ),
+        if (item.accountLabel != null)
+          _MetaRow(label: 'Account', value: item.accountLabel!),
+        if (item.webViewUrl != null) ...[
+          const SizedBox(height: LumesteadSpacing.xs),
+          LumesteadButton(
+            label: item.isGoogleDrive
+                ? 'Open original in Drive'
+                : 'Open on GitHub',
+            leadingIcon: LumesteadIcons.publicGlobe,
+            variant: LumesteadButtonVariant.secondary,
+            onPressed: () => launchUrl(
+              Uri.parse(item.webViewUrl!),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+        ],
         if (item.license != null) ...[
           const SizedBox(height: LumesteadSpacing.md),
           Text('Attribution', style: theme.typography.titleMedium),

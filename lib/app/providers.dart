@@ -8,11 +8,16 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import '../core/errors/user_facing_error.dart';
 import '../core/folders/folder_tree.dart';
+import '../core/logging/sensitive_redactor.dart';
 import '../data/local/lumestead_database.dart';
+import '../data/providers/composite_storage_provider.dart';
 import '../data/providers/github/connection_diagnostics.dart';
 import '../data/providers/github/dio_transport.dart';
 import '../data/providers/github/github_auth_service.dart';
 import '../data/providers/github/github_storage_provider.dart';
+import '../data/providers/google_drive/google_drive_models.dart';
+import '../data/providers/google_drive/google_drive_storage_provider.dart';
+import '../data/providers/google_drive/google_oauth_service.dart';
 import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_state_view.dart';
 import '../domain/models/album.dart';
@@ -307,6 +312,7 @@ class AuthController extends Notifier<AuthState> {
       final customMgmtId = await db.getPref('pref.custom_mgmt_client_id');
       final customMgmtSlug = await db.getPref('pref.custom_mgmt_app_slug');
       final repoJson = await db.getPref('pref.selected_repo');
+      final ghRepoJson = await db.getPref('pref.selected_github_repo');
       final branchName = await db.getPref('pref.selected_branch');
       final mediaRoot = await db.getPref('pref.media_root');
       final onboardedStr = await db.getPref('pref.onboarding_completed');
@@ -329,9 +335,24 @@ class AuthController extends Notifier<AuthState> {
       }
       if (repoJson != null && repoJson.isNotEmpty) {
         final decoded = jsonDecode(repoJson) as Map<String, dynamic>;
-        ref
-            .read(selectedRepoOverrideProvider.notifier)
-            .hydrate(RepositoryDescriptor.fromJson(decoded));
+        final hydratedRepo = RepositoryDescriptor.fromJson(decoded);
+        if (ref.read(selectedRepoOverrideProvider) == null) {
+          ref.read(selectedRepoOverrideProvider.notifier).hydrate(hydratedRepo);
+        }
+        if (!CompositeStorageProvider.isUnifiedRepo(hydratedRepo) &&
+            !GoogleDriveStorageProvider.isGoogleDriveRepo(hydratedRepo) &&
+            ref.read(selectedGitHubRepoProvider) == null) {
+          ref.read(selectedGitHubRepoProvider.notifier).hydrate(hydratedRepo);
+        }
+      }
+      if (ghRepoJson != null && ghRepoJson.isNotEmpty) {
+        final decoded = jsonDecode(ghRepoJson) as Map<String, dynamic>;
+        final hydratedGh = RepositoryDescriptor.fromJson(decoded);
+        if (!CompositeStorageProvider.isUnifiedRepo(hydratedGh) &&
+            !GoogleDriveStorageProvider.isGoogleDriveRepo(hydratedGh) &&
+            ref.read(selectedGitHubRepoProvider) == null) {
+          ref.read(selectedGitHubRepoProvider.notifier).hydrate(hydratedGh);
+        }
       }
       final activityJson = await db.getPref('pref.write_activity_v1');
       if (activityJson != null && activityJson.isNotEmpty) {
@@ -615,11 +636,13 @@ class AuthController extends Notifier<AuthState> {
       final db = ref.read(localDatabaseProvider);
       await db.clearAllCache();
       await db.deletePref('pref.selected_repo');
+      await db.deletePref('pref.selected_github_repo');
       await db.deletePref('pref.selected_branch');
       await db.deletePref('pref.media_root');
       await db.deletePref('pref.onboarding_completed');
     } catch (_) {}
     ref.read(selectedRepoOverrideProvider.notifier).clear();
+    ref.read(selectedGitHubRepoProvider.notifier).clear();
     ref.read(onboardingCompletedProvider.notifier).reset();
     state = const AuthState.unauthenticated();
   }
@@ -661,7 +684,238 @@ final managementAuthControllerProvider =
       ManagementAuthController.new,
     );
 
-/// Root StorageProvider injection point: real [GitHubStorageProvider].
+final googleOAuthServiceProvider = Provider<GoogleOAuthService>((ref) {
+  return GoogleOAuthService(
+    transport: ref.watch(githubTransportProvider),
+    secureStorage: ref.watch(secureStorageProvider),
+  );
+});
+
+class GoogleAccountsNotifier extends Notifier<List<GoogleAccountDescriptor>> {
+  bool _restoring = false;
+
+  @override
+  List<GoogleAccountDescriptor> build() {
+    Future.microtask(restoreAccounts);
+    return const [];
+  }
+
+  Future<void> restoreAccounts() async {
+    if (_restoring) return;
+    _restoring = true;
+    try {
+      final oauth = ref.read(googleOAuthServiceProvider);
+      if (!await oauth.hasStoredAccountsFlag()) return;
+      final db = ref.read(localDatabaseProvider);
+      final loaded = await db.loadGoogleAccounts();
+      if (!ref.mounted) return;
+      final verified = <GoogleAccountDescriptor>[];
+      for (final acct in loaded) {
+        final tokens = await oauth.loadTokens(acct.accountId);
+        if (tokens == null) {
+          verified.add(
+            acct.copyWith(status: GoogleAccountStatus.reauthRequired),
+          );
+        } else {
+          verified.add(acct);
+        }
+      }
+      if (!ref.mounted) return;
+      state = verified;
+      if (verified.isNotEmpty) {
+        ref.invalidate(repositoriesProvider);
+        ref.invalidate(libraryControllerProvider);
+      }
+    } catch (_) {
+      // Headless unit/widget tests without SQLite ignore restore.
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<GoogleAccountDescriptor> connectNewAccount() async {
+    final oauth = ref.read(googleOAuthServiceProvider);
+    final result = await oauth.authorizeNewAccount();
+    final db = ref.read(localDatabaseProvider);
+    var account = result.account;
+    final existingIdx = state.indexWhere(
+      (a) => a.accountId == account.accountId,
+    );
+    if (existingIdx != -1) {
+      final next = [...state];
+      next[existingIdx] = account;
+      state = next;
+    } else {
+      state = [...state, account];
+    }
+    await oauth.setHasStoredAccountsFlag(true);
+    try {
+      await db.saveGoogleAccount(account);
+    } catch (_) {}
+    try {
+      final quota = await ref
+          .read(googleDriveStorageProvider)
+          .fetchQuota(account.accountId);
+      account = account.copyWith(
+        quota: quota,
+        status: quota.isExhausted
+            ? GoogleAccountStatus.quotaExceeded
+            : GoogleAccountStatus.connected,
+      );
+      await updateAccount(account);
+    } catch (_) {}
+    if (!ref.read(onboardingCompletedProvider)) {
+      ref.read(onboardingCompletedProvider.notifier).complete();
+    }
+    final ghAuthed = ref.read(authControllerProvider).isAuthenticated;
+    ref.read(sourceFilterProvider.notifier).select(null);
+    ref
+        .read(selectedRepoOverrideProvider.notifier)
+        .select(
+          ghAuthed
+              ? CompositeStorageProvider.unifiedDescriptor
+              : RepositoryDescriptor(
+                  id: GoogleDriveStorageProvider.repoIdForAccount(
+                    account.accountId,
+                  ),
+                  owner: account.email,
+                  name: account.effectiveName,
+                  defaultBranch: 'drive',
+                  visibility: RepositoryVisibility.privateRepo,
+                  approxSizeBytes: account.quota?.usedBytes ?? 0,
+                ),
+        );
+    ref.invalidate(repositoriesProvider);
+    ref.invalidate(libraryControllerProvider);
+    return account;
+  }
+
+  Future<GoogleAccountDescriptor> reconnectAccount(String accountId) async {
+    final existing = state.cast<GoogleAccountDescriptor?>().firstWhere(
+      (a) => a?.accountId == accountId,
+      orElse: () => null,
+    );
+    final oauth = ref.read(googleOAuthServiceProvider);
+    final result = await oauth.authorizeNewAccount(loginHint: existing?.email);
+    final updated = result.account.copyWith(
+      status: GoogleAccountStatus.connected,
+    );
+    await updateAccount(updated);
+    ref.invalidate(repositoriesProvider);
+    ref.invalidate(libraryControllerProvider);
+    return updated;
+  }
+
+  Future<void> disconnectAccount(String accountId) async {
+    await ref.read(googleOAuthServiceProvider).disconnectAccount(accountId);
+    try {
+      await ref.read(localDatabaseProvider).deleteGoogleAccount(accountId);
+    } catch (_) {}
+    state = state
+        .where((a) => a.accountId != accountId)
+        .toList(growable: false);
+    if (state.isEmpty) {
+      await ref
+          .read(googleOAuthServiceProvider)
+          .setHasStoredAccountsFlag(false);
+    }
+    final selected = ref.read(selectedRepoOverrideProvider);
+    if (selected != null &&
+        selected.id == GoogleDriveStorageProvider.repoIdForAccount(accountId)) {
+      ref.read(selectedRepoOverrideProvider.notifier).clear();
+    }
+    if (ref.read(sourceFilterProvider) ==
+        GoogleDriveStorageProvider.repoIdForAccount(accountId)) {
+      ref.read(sourceFilterProvider.notifier).select(null);
+    }
+    ref.invalidate(repositoriesProvider);
+    ref.invalidate(libraryControllerProvider);
+  }
+
+  Future<void> updateAccount(GoogleAccountDescriptor account) async {
+    state = [
+      for (final a in state)
+        if (a.accountId == account.accountId) account else a,
+      if (!state.any((a) => a.accountId == account.accountId)) account,
+    ];
+    try {
+      await ref.read(localDatabaseProvider).saveGoogleAccount(account);
+    } catch (_) {}
+  }
+
+  Future<void> updateAccountQuota(
+    String accountId,
+    DriveQuotaInfo quota,
+    GoogleAccountStatus status,
+  ) async {
+    final existing = state.cast<GoogleAccountDescriptor?>().firstWhere(
+      (a) => a?.accountId == accountId,
+      orElse: () => null,
+    );
+    if (existing == null) return;
+    final unchanged =
+        existing.quota != null &&
+        existing.quota!.usedBytes == quota.usedBytes &&
+        existing.quota!.limitBytes == quota.limitBytes &&
+        existing.status == status;
+    if (unchanged) return;
+    await updateAccount(
+      existing.copyWith(
+        quota: quota,
+        status: status,
+        lastSyncedAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<void> markReauthRequired(String accountId) async {
+    final existing = state.cast<GoogleAccountDescriptor?>().firstWhere(
+      (a) => a?.accountId == accountId,
+      orElse: () => null,
+    );
+    if (existing == null) return;
+    await updateAccount(
+      existing.copyWith(status: GoogleAccountStatus.reauthRequired),
+    );
+  }
+}
+
+final googleAccountsProvider =
+    NotifierProvider<GoogleAccountsNotifier, List<GoogleAccountDescriptor>>(
+      GoogleAccountsNotifier.new,
+    );
+
+final googleDriveStorageProvider = Provider<GoogleDriveStorageProvider>((ref) {
+  final oauth = ref.watch(googleOAuthServiceProvider);
+  return GoogleDriveStorageProvider(
+    transport: ref.watch(githubTransportProvider),
+    tokenProvider: (accountId, {bool forceRefresh = false}) async {
+      try {
+        if (forceRefresh) {
+          final refreshed = await oauth.refreshTokens(accountId);
+          return refreshed.accessToken;
+        }
+        return await oauth.getValidAccessToken(accountId);
+      } on GoogleDriveStorageException catch (e) {
+        if (e.isAuthError) {
+          unawaited(
+            ref
+                .read(googleAccountsProvider.notifier)
+                .markReauthRequired(accountId),
+          );
+        }
+        rethrow;
+      }
+    },
+    accountsLoader: () async => ref.read(googleAccountsProvider),
+    quotaUpdater: (accountId, quota, status) => ref
+        .read(googleAccountsProvider.notifier)
+        .updateAccountQuota(accountId, quota, status),
+    localDb: ref.watch(localDatabaseProvider),
+  );
+});
+
+/// Root StorageProvider injection point: GitHub + Google Drive via [CompositeStorageProvider].
 final storageProvider = Provider<StorageProvider>((ref) {
   const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
   final isPublicDemo = isHosted && ref.watch(publicDemoModeProvider);
@@ -670,7 +924,7 @@ final storageProvider = Provider<StorageProvider>((ref) {
       : ref.watch(managementAuthControllerProvider);
   final useManagement = !isHosted && mgmtAuth.isAuthenticated;
 
-  return GitHubStorageProvider(
+  final github = GitHubStorageProvider(
     transport: ref.watch(githubTransportProvider),
     tokenProvider: () => useManagement
         ? ref.read(managementAuthControllerProvider.notifier).getAccessToken()
@@ -694,6 +948,35 @@ final storageProvider = Provider<StorageProvider>((ref) {
       } else {
         ref.read(authControllerProvider.notifier).markReauthRequired();
       }
+    },
+  );
+
+  if (isHosted) return github;
+  final hasGoogleAccounts = ref.watch(
+    googleAccountsProvider.select((list) => list.isNotEmpty),
+  );
+  if (!hasGoogleAccounts) return github;
+  final ghAuthStatus = ref.watch(
+    authControllerProvider.select((s) => s.status),
+  );
+  return CompositeStorageProvider(
+    github: github,
+    googleDrive: ref.watch(googleDriveStorageProvider),
+    includeGithub: isPublicDemo || ghAuthStatus != AuthStatus.unauthenticated,
+    preferredGithubRepoResolver: () {
+      final preferred = ref.read(selectedGitHubRepoProvider);
+      if (preferred != null &&
+          !CompositeStorageProvider.isUnifiedRepo(preferred) &&
+          !GoogleDriveStorageProvider.isGoogleDriveRepo(preferred)) {
+        return preferred;
+      }
+      final override = ref.read(selectedRepoOverrideProvider);
+      if (override != null &&
+          !CompositeStorageProvider.isUnifiedRepo(override) &&
+          !GoogleDriveStorageProvider.isGoogleDriveRepo(override)) {
+        return override;
+      }
+      return null;
     },
   );
 });
@@ -941,8 +1224,11 @@ final installationInspectionProvider = FutureProvider<InstallationInspection>((
     );
   }
   final provider = ref.watch(storageProvider);
-  if (provider is GitHubStorageProvider) {
-    return provider.inspectInstallations();
+  final gh = provider is CompositeStorageProvider
+      ? provider.github
+      : (provider is GitHubStorageProvider ? provider : null);
+  if (gh != null) {
+    return gh.inspectInstallations();
   }
   final repos = await provider.listRepositories();
   return InstallationInspection(
@@ -1009,12 +1295,45 @@ final repositoriesProvider = FutureProvider<List<RepositoryDescriptor>>((
 ) async {
   const isHosted = AppConfig.isHostedPreviewMode && kIsWeb;
   final isPublicDemo = isHosted && ref.watch(publicDemoModeProvider);
+  final provider = ref.watch(storageProvider);
   if (isPublicDemo) {
-    return ref.watch(storageProvider).listRepositories();
+    return provider.listRepositories();
   }
   final auth = ref.watch(authControllerProvider);
-  if (!auth.isAuthenticated) return const [];
-  return ref.watch(storageProvider).listRepositories();
+  final googleAccounts = ref.watch(googleAccountsProvider);
+  if (!auth.isAuthenticated && googleAccounts.isEmpty) return const [];
+  if (provider is CompositeStorageProvider) {
+    final results = <RepositoryDescriptor>[];
+    if (auth.isAuthenticated) {
+      results.addAll(
+        await provider.github.listRepositories().catchError(
+          (_) => const <RepositoryDescriptor>[],
+        ),
+      );
+    }
+    if (googleAccounts.isNotEmpty) {
+      results.addAll(
+        await provider.googleDrive.listRepositories().catchError(
+          (_) => const <RepositoryDescriptor>[],
+        ),
+      );
+    }
+    if (results.length > 1) {
+      results.insert(
+        0,
+        const RepositoryDescriptor(
+          id: CompositeStorageProvider.unifiedRepoId,
+          owner: 'Unified',
+          name: 'All Libraries',
+          defaultBranch: 'all',
+          visibility: RepositoryVisibility.privateRepo,
+          approxSizeBytes: 0,
+        ),
+      );
+    }
+    return results;
+  }
+  return provider.listRepositories();
 });
 
 final connectionDiagnosticsServiceProvider =
@@ -1031,21 +1350,74 @@ final connectionDiagnosticsServiceProvider =
       );
     });
 
-class SelectedRepoNotifier extends Notifier<RepositoryDescriptor?> {
+class SelectedGitHubRepoNotifier extends Notifier<RepositoryDescriptor?> {
   @override
   RepositoryDescriptor? build() => null;
 
   void select(RepositoryDescriptor repo) {
+    if (CompositeStorageProvider.isUnifiedRepo(repo) ||
+        GoogleDriveStorageProvider.isGoogleDriveRepo(repo)) {
+      return;
+    }
+    state = repo;
+    _trySetPref(ref, 'pref.selected_github_repo', jsonEncode(repo.toJson()));
+  }
+
+  void hydrate(RepositoryDescriptor repo) {
+    if (CompositeStorageProvider.isUnifiedRepo(repo) ||
+        GoogleDriveStorageProvider.isGoogleDriveRepo(repo)) {
+      return;
+    }
+    state = repo;
+  }
+
+  void clear() {
+    state = null;
+    _tryDeletePref(ref, 'pref.selected_github_repo');
+  }
+}
+
+final selectedGitHubRepoProvider =
+    NotifierProvider<SelectedGitHubRepoNotifier, RepositoryDescriptor?>(
+      SelectedGitHubRepoNotifier.new,
+    );
+
+class SelectedRepoNotifier extends Notifier<RepositoryDescriptor?> {
+  bool _explicitSingleSource = false;
+
+  bool get explicitSingleSource => _explicitSingleSource;
+
+  @override
+  RepositoryDescriptor? build() => null;
+
+  void select(RepositoryDescriptor repo, {bool singleSourceOnly = false}) {
+    _explicitSingleSource = singleSourceOnly;
     state = repo;
     _trySetPref(ref, 'pref.selected_repo', jsonEncode(repo.toJson()));
+    if (!CompositeStorageProvider.isUnifiedRepo(repo) &&
+        !GoogleDriveStorageProvider.isGoogleDriveRepo(repo)) {
+      ref.read(selectedGitHubRepoProvider.notifier).select(repo);
+    }
     ref.read(selectedBranchOverrideProvider.notifier).select(null);
     ref.read(mediaRootPathProvider.notifier).select('');
     ref.read(selectedFolderFilterProvider.notifier).select(null);
   }
 
-  void hydrate(RepositoryDescriptor repo) => state = repo;
+  void promoteUnifiedInMemory() {
+    _explicitSingleSource = false;
+    state = CompositeStorageProvider.unifiedDescriptor;
+    ref.read(selectedBranchOverrideProvider.notifier).select(null);
+    ref.read(mediaRootPathProvider.notifier).select('');
+    ref.read(selectedFolderFilterProvider.notifier).select(null);
+  }
+
+  void hydrate(RepositoryDescriptor repo) {
+    _explicitSingleSource = false;
+    state = repo;
+  }
 
   void clear() {
+    _explicitSingleSource = false;
     state = null;
     _tryDeletePref(ref, 'pref.selected_repo');
   }
@@ -1058,7 +1430,21 @@ final selectedRepoOverrideProvider =
 
 final activeRepositoryProvider = Provider<RepositoryDescriptor?>((ref) {
   final override = ref.watch(selectedRepoOverrideProvider);
-  if (override != null) return override;
+  final hasGoogle = ref.watch(
+    googleAccountsProvider.select((list) => list.isNotEmpty),
+  );
+  if (override != null) {
+    final explicitSingle = ref
+        .read(selectedRepoOverrideProvider.notifier)
+        .explicitSingleSource;
+    if (hasGoogle &&
+        !explicitSingle &&
+        !CompositeStorageProvider.isUnifiedRepo(override) &&
+        !GoogleDriveStorageProvider.isGoogleDriveRepo(override)) {
+      return CompositeStorageProvider.unifiedDescriptor;
+    }
+    return override;
+  }
   final repos = ref.watch(repositoriesProvider).value;
   if (repos == null || repos.isEmpty) return null;
   return repos.first;
@@ -1074,9 +1460,30 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
   @override
   Future<LibrarySnapshot?> build() async {
     final override = ref.watch(selectedRepoOverrideProvider);
+    final connectedDriveKey = ref.watch(
+      googleAccountsProvider.select(
+        (list) => list.map((a) => a.accountId).join(','),
+      ),
+    );
+    final hasGoogle = connectedDriveKey.isNotEmpty;
+    final ghAuthed = ref.read(authControllerProvider).isAuthenticated;
+    final provider = ref.watch(storageProvider);
+    final branchName = ref.watch(selectedBranchOverrideProvider);
+    final rootFolder = ref.watch(mediaRootPathProvider);
+
     final RepositoryDescriptor? repo;
     if (override != null) {
-      repo = override;
+      final explicitSingle = ref
+          .read(selectedRepoOverrideProvider.notifier)
+          .explicitSingleSource;
+      if (hasGoogle &&
+          !explicitSingle &&
+          !CompositeStorageProvider.isUnifiedRepo(override) &&
+          !GoogleDriveStorageProvider.isGoogleDriveRepo(override)) {
+        repo = CompositeStorageProvider.unifiedDescriptor;
+      } else {
+        repo = override;
+      }
     } else {
       final repos = await ref.watch(repositoriesProvider.future);
       if (!ref.mounted) return null;
@@ -1084,27 +1491,56 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     }
     if (repo == null) return null;
 
-    final provider = ref.watch(storageProvider);
-    final branches = await provider.listBranches(repo);
-    if (!ref.mounted || branches.isEmpty) return null;
-    final branchName = ref.watch(selectedBranchOverrideProvider);
-    final targetBranch = branchName != null
-        ? branches.firstWhere(
-            (b) => b.name == branchName,
-            orElse: () => branches.first,
-          )
-        : branches.firstWhere((b) => b.isDefault, orElse: () => branches.first);
-    final rootFolder = ref.watch(mediaRootPathProvider);
-    return provider.loadLibrary(
-      repo: repo,
-      branch: targetBranch,
-      mediaRootPath: rootFolder,
+    final sw = Stopwatch()..start();
+    final sourceFilter = ref.read(sourceFilterProvider) ?? 'all';
+    final accountCount = ref.read(googleAccountsProvider).length;
+    debugPrint(
+      SensitiveRedactor.redact(
+        '[Lumestead][Library] loadStarted repo=${repo.fullName} sourceFilter=$sourceFilter connectedAccounts=$accountCount ghAuthed=$ghAuthed',
+      ),
     );
+
+    try {
+      final branches = await provider.listBranches(repo);
+      if (!ref.mounted || branches.isEmpty) return null;
+      final targetBranch = branchName != null
+          ? branches.firstWhere(
+              (b) => b.name == branchName,
+              orElse: () => branches.first,
+            )
+          : branches.firstWhere(
+              (b) => b.isDefault,
+              orElse: () => branches.first,
+            );
+      final snapshot = await provider.loadLibrary(
+        repo: repo,
+        branch: targetBranch,
+        mediaRootPath: rootFolder,
+      );
+      sw.stop();
+      if (!ref.mounted) return null;
+      debugPrint(
+        SensitiveRedactor.redact(
+          '[Lumestead][Library] loadCompleted repo=${repo.fullName} durationMs=${sw.elapsedMilliseconds} items=${snapshot.items.length} warnings=${snapshot.metadataWarnings.length}',
+        ),
+      );
+      return snapshot;
+    } catch (e) {
+      sw.stop();
+      debugPrint(
+        SensitiveRedactor.redact(
+          '[Lumestead][Library] loadFailed repo=${repo.fullName} durationMs=${sw.elapsedMilliseconds} error=$e',
+        ),
+      );
+      rethrow;
+    }
   }
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(build);
+    final next = await AsyncValue.guard(build);
+    if (!ref.mounted) return;
+    state = next;
   }
 
   void _recordCommitWrite({
@@ -1115,9 +1551,10 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
     String? explicitCommitSha,
     bool showCommitToast = true,
   }) {
-    final sha =
-        explicitCommitSha ??
-        (provider is GitHubStorageProvider ? provider.lastCommitSha : null);
+    final gh = provider is CompositeStorageProvider
+        ? provider.github
+        : (provider is GitHubStorageProvider ? provider : null);
+    final sha = explicitCommitSha ?? gh?.lastCommitSha;
     if (sha == null || sha.isEmpty) return;
     ref
         .read(writeActivityProvider.notifier)
@@ -1352,9 +1789,10 @@ class LibraryController extends AsyncNotifier<LibrarySnapshot?> {
       branch: snapshot.branch,
       destinationPathsByItem: destinationPathsByItem,
     );
-    final commitSha = provider is GitHubStorageProvider
-        ? provider.lastCommitSha
-        : null;
+    final gh = provider is CompositeStorageProvider
+        ? provider.github
+        : (provider is GitHubStorageProvider ? provider : null);
+    final commitSha = gh?.lastCommitSha;
     _recordCommitWrite(
       provider: provider,
       repo: snapshot.repository,
@@ -1541,16 +1979,54 @@ typedef MediaBytesRequest = ({
   ThumbnailSize? preferredSize,
 });
 
-final mediaBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, MediaBytesRequest>((ref, req) {
-      return ref
-          .watch(storageProvider)
-          .fetchMediaBytes(
-            repo: req.repo,
-            item: req.item,
-            preferredSize: req.preferredSize,
-          );
-    });
+final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, MediaBytesRequest>((
+  ref,
+  req,
+) async {
+  final sw = Stopwatch()..start();
+  debugPrint(
+    SensitiveRedactor.redact(
+      '[Lumestead][Thumb] loadStarted file=${req.item.fileName} provider=${req.item.providerId} size=${req.preferredSize?.name ?? 'full'}',
+    ),
+  );
+  try {
+    final bytes = await ref
+        .watch(storageProvider)
+        .fetchMediaBytes(
+          repo: req.repo,
+          item: req.item,
+          preferredSize: req.preferredSize,
+        );
+    sw.stop();
+    debugPrint(
+      SensitiveRedactor.redact(
+        '[Lumestead][Thumb] loadCompleted file=${req.item.fileName} provider=${req.item.providerId} bytes=${bytes.length} durationMs=${sw.elapsedMilliseconds}',
+      ),
+    );
+    return bytes;
+  } catch (e) {
+    sw.stop();
+    debugPrint(
+      SensitiveRedactor.redact(
+        '[Lumestead][Thumb] loadFailed file=${req.item.fileName} provider=${req.item.providerId} durationMs=${sw.elapsedMilliseconds} error=$e',
+      ),
+    );
+    rethrow;
+  }
+});
+
+class SourceFilterNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? sourceKey) => state = sourceKey;
+}
+
+/// Filter by provider or specific Google account:
+/// `null` = All sources, `'github'` = GitHub only, `'gdrive:<accountId>'` = specific Google account.
+final sourceFilterProvider = NotifierProvider<SourceFilterNotifier, String?>(
+  SourceFilterNotifier.new,
+);
 
 class SelectedFolderFilterNotifier extends Notifier<String?> {
   @override
@@ -1629,6 +2105,7 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
   final snapshot = ref.watch(libraryControllerProvider).value;
   if (snapshot == null) return const [];
   final filter = ref.watch(mediaFilterProvider);
+  final sourceFilter = ref.watch(sourceFilterProvider);
   final selectedFolder = ref.watch(selectedFolderFilterProvider);
   final sort = ref.watch(gallerySortOrderProvider);
   final rawQuery = ref.watch(searchQueryProvider).trim();
@@ -1638,6 +2115,13 @@ final filteredLibraryItemsProvider = Provider<List<MediaItem>>((ref) {
       : ref.watch(ftsSearchIdsProvider).value;
 
   final list = snapshot.items.where((item) {
+    if (sourceFilter != null && sourceFilter.isNotEmpty) {
+      if (sourceFilter == 'github' && item.isGoogleDrive) return false;
+      if (sourceFilter.startsWith('gdrive:')) {
+        final acctId = sourceFilter.substring('gdrive:'.length);
+        if (!item.isGoogleDrive || item.accountId != acctId) return false;
+      }
+    }
     if (selectedFolder != null && selectedFolder.isNotEmpty) {
       if (!item.path.startsWith('$selectedFolder/')) return false;
     }

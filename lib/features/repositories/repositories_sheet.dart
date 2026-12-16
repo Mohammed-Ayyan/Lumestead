@@ -4,7 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/config/app_config.dart';
+import '../../data/providers/composite_storage_provider.dart';
 import '../../data/providers/github/github_storage_provider.dart';
+import '../../data/providers/google_drive/google_drive_storage_provider.dart';
 import '../../data/providers/storage_provider.dart';
 import '../../design_system/components/lumestead_app_shell.dart';
 import '../../design_system/components/lumestead_button.dart';
@@ -39,9 +41,10 @@ class _RepositoryListBody extends ConsumerWidget {
     final folders = widgetRef.watch(availableFoldersProvider);
     final selectedRoot = widgetRef.watch(mediaRootPathProvider);
     final provider = widgetRef.watch(storageProvider);
-    final rateLimit = provider is GitHubStorageProvider
-        ? provider.rateLimitNotifier.value
-        : null;
+    final gh = provider is CompositeStorageProvider
+        ? provider.github
+        : (provider is GitHubStorageProvider ? provider : null);
+    final rateLimit = gh?.rateLimitNotifier.value;
 
     return reposAsync.when(
       loading: () => Padding(
@@ -162,11 +165,23 @@ class _RepositoryListBody extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  friendlyLibraryLabel(repo.fullName),
+                                  CompositeStorageProvider.isUnifiedRepo(repo)
+                                      ? 'All Libraries (Unified)'
+                                      : GoogleDriveStorageProvider.isGoogleDriveRepo(
+                                          repo,
+                                        )
+                                      ? 'Google Drive · ${repo.name}'
+                                      : friendlyLibraryLabel(repo.fullName),
                                   style: theme.typography.titleMedium,
                                 ),
                                 Text(
-                                  '${repo.fullName} · ${repo.isPublic ? 'PUBLIC' : 'PRIVATE'} · branch `${repo.defaultBranch}` · ${(repo.approxSizeBytes / (1024 * 1024)).round()} MB',
+                                  CompositeStorageProvider.isUnifiedRepo(repo)
+                                      ? 'GitHub + all connected Google Drive accounts'
+                                      : GoogleDriveStorageProvider.isGoogleDriveRepo(
+                                          repo,
+                                        )
+                                      ? '${repo.owner} · ${(repo.approxSizeBytes / (1024 * 1024)).round()} MB used'
+                                      : '${repo.fullName} · ${repo.isPublic ? 'PUBLIC' : 'PRIVATE'} · branch `${repo.defaultBranch}` · ${(repo.approxSizeBytes / (1024 * 1024)).round()} MB',
                                   style: theme.typography.caption,
                                 ),
                               ],
@@ -241,8 +256,14 @@ class _RepositoryListBody extends ConsumerWidget {
     WidgetRef widgetRef,
     RepositoryDescriptor repo,
   ) async {
+    final isSingleGithubRepo =
+        !CompositeStorageProvider.isUnifiedRepo(repo) &&
+        !GoogleDriveStorageProvider.isGoogleDriveRepo(repo);
     if (!repo.isPublic) {
-      widgetRef.read(selectedRepoOverrideProvider.notifier).select(repo);
+      widgetRef.read(sourceFilterProvider.notifier).select(null);
+      widgetRef
+          .read(selectedRepoOverrideProvider.notifier)
+          .select(repo, singleSourceOnly: isSingleGithubRepo);
       Navigator.of(context, rootNavigator: true).pop();
       widgetRef
           .read(toastQueueProvider.notifier)
@@ -292,7 +313,10 @@ class _RepositoryListBody extends ConsumerWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      widgetRef.read(selectedRepoOverrideProvider.notifier).select(repo);
+      widgetRef.read(sourceFilterProvider.notifier).select(null);
+      widgetRef
+          .read(selectedRepoOverrideProvider.notifier)
+          .select(repo, singleSourceOnly: isSingleGithubRepo);
       Navigator.of(context, rootNavigator: true).pop();
       widgetRef
           .read(toastQueueProvider.notifier)

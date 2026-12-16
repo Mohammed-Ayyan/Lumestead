@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
 import '../../features/library/media_search_service.dart';
+import '../providers/google_drive/google_drive_models.dart';
 import '../providers/storage_provider.dart';
 import 'connection.dart';
 
@@ -18,7 +19,7 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
   bool _ftsAvailable = true;
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -110,6 +111,21 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
           is_favorite INTEGER NOT NULL DEFAULT 0,
           search_blob TEXT NOT NULL,
           PRIMARY KEY (cache_key, id)
+        );
+      ''');
+    await customStatement('''
+        CREATE TABLE IF NOT EXISTS google_accounts (
+          account_id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          display_name TEXT,
+          avatar_url TEXT,
+          status TEXT NOT NULL DEFAULT 'connected',
+          quota_used_bytes INTEGER NOT NULL DEFAULT 0,
+          quota_limit_bytes INTEGER NOT NULL DEFAULT 0,
+          quota_usage_in_drive_bytes INTEGER NOT NULL DEFAULT 0,
+          quota_usage_in_trash_bytes INTEGER NOT NULL DEFAULT 0,
+          last_synced_at TEXT,
+          created_at TEXT NOT NULL
         );
       ''');
     try {
@@ -604,6 +620,99 @@ class LumesteadLocalDatabase extends GeneratedDatabase {
       if (_ftsAvailable) {
         try {
           await customStatement('DELETE FROM media_fts');
+        } catch (_) {}
+      }
+    });
+  }
+
+  Future<void> saveGoogleAccount(GoogleAccountDescriptor account) async {
+    await customStatement(
+      '''
+      INSERT OR REPLACE INTO google_accounts (
+        account_id, email, display_name, avatar_url, status,
+        quota_used_bytes, quota_limit_bytes, quota_usage_in_drive_bytes,
+        quota_usage_in_trash_bytes, last_synced_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        account.accountId,
+        account.email,
+        account.displayName,
+        account.avatarUrl,
+        account.status.name,
+        account.quota?.usedBytes ?? 0,
+        account.quota?.limitBytes ?? 0,
+        account.quota?.usageInDriveBytes ?? 0,
+        account.quota?.usageInTrashBytes ?? 0,
+        account.lastSyncedAt?.toUtc().toIso8601String(),
+        account.createdAt.toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  Future<List<GoogleAccountDescriptor>> loadGoogleAccounts() async {
+    final rows = await customSelect(
+      'SELECT * FROM google_accounts ORDER BY created_at ASC',
+    ).get();
+    return rows
+        .map((r) {
+          final statusStr = r.read<String>('status');
+          final used = r.read<int>('quota_used_bytes');
+          final limit = r.read<int>('quota_limit_bytes');
+          final driveUsed = r.read<int>('quota_usage_in_drive_bytes');
+          final trashUsed = r.read<int>('quota_usage_in_trash_bytes');
+          final lastSyncedRaw = r.readNullable<String>('last_synced_at');
+          return GoogleAccountDescriptor(
+            accountId: r.read<String>('account_id'),
+            email: r.read<String>('email'),
+            displayName: r.readNullable<String>('display_name'),
+            avatarUrl: r.readNullable<String>('avatar_url'),
+            status: GoogleAccountStatus.values.firstWhere(
+              (s) => s.name == statusStr,
+              orElse: () => GoogleAccountStatus.connected,
+            ),
+            quota: (used > 0 || limit > 0)
+                ? DriveQuotaInfo(
+                    usedBytes: used,
+                    limitBytes: limit,
+                    usageInDriveBytes: driveUsed,
+                    usageInTrashBytes: trashUsed,
+                  )
+                : null,
+            lastSyncedAt: lastSyncedRaw != null
+                ? DateTime.parse(lastSyncedRaw).toUtc()
+                : null,
+            createdAt: DateTime.parse(r.read<String>('created_at')).toUtc(),
+          );
+        })
+        .toList(growable: false);
+  }
+
+  Future<void> deleteGoogleAccount(String accountId) async {
+    final cacheKey = 'gdrive:$accountId:drive';
+    await transaction(() async {
+      await customStatement(
+        'DELETE FROM google_accounts WHERE account_id = ?',
+        [accountId],
+      );
+      await customStatement('DELETE FROM cached_media WHERE cache_key = ?', [
+        cacheKey,
+      ]);
+      await customStatement('DELETE FROM cached_albums WHERE cache_key = ?', [
+        cacheKey,
+      ]);
+      await customStatement('DELETE FROM etag_cache WHERE cache_key = ?', [
+        cacheKey,
+      ]);
+      await customStatement(
+        'DELETE FROM media_search_docs WHERE cache_key = ?',
+        [cacheKey],
+      );
+      if (_ftsAvailable) {
+        try {
+          await customStatement('DELETE FROM media_fts WHERE cache_key = ?', [
+            cacheKey,
+          ]);
         } catch (_) {}
       }
     });

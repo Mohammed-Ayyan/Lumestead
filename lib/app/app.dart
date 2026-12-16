@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
 import '../core/folders/folder_tree.dart';
+import '../data/providers/composite_storage_provider.dart';
 import '../data/providers/github/github_storage_provider.dart';
 import '../data/providers/storage_provider.dart';
 import '../design_system/components/lumestead_app_shell.dart';
@@ -296,9 +297,12 @@ class _ShellHost extends ConsumerWidget {
 
     final sidebarFolders = _SidebarFoldersSection(currentPath: currentPath);
 
-    if (storage is GitHubStorageProvider) {
+    final ghStorage = storage is CompositeStorageProvider
+        ? storage.github
+        : (storage is GitHubStorageProvider ? storage : null);
+    if (ghStorage != null) {
       return ValueListenableBuilder<RateLimitStatus?>(
-        valueListenable: storage.rateLimitNotifier,
+        valueListenable: ghStorage.rateLimitNotifier,
         builder: (context, rl, _) {
           final syncLabel = (rl != null && rl.remaining < 100)
               ? '$baseSyncLabel · API ${rl.remaining}/${rl.limit}'

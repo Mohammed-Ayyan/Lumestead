@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #121416;
+  --color-canvas: #17191b;
+  --color-surface: #202326;
+  --color-surface-raised: #292d30;
+  --color-chalk: #f4f3ef;
+  --color-ash: #a5aaad;
+  --color-sage: #a8d8b9;
+  --color-sage-ink: #121814;
+  --color-moss: #26382d;
+  --color-warning: #f4c97a;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    background-color: #121416;
+    color: #f4f3ef;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: #121416;
+    color: #f4f3ef;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 2.5px solid #a8d8b9;
+    outline-offset: 3px;
+  }
+}
+
+/* Neubrutalist offset frame utility aligned with Lumestead dark studio surfaces */
+.brutal-panel {
+  background-color: #1b1e21;
+  border: 1.5px solid rgba(244, 243, 239, 0.2);
+  box-shadow: 5px 5px 0 0 #090a0b;
+}
+
+.brutal-panel-sage {
+  background-color: #1b221e;
+  border: 1.5px solid #a8d8b9;
+  box-shadow: 5px 5px 0 0 #a8d8b9;
+}
+
+.solarpunk-grid-bg {
+  background-image:
+    radial-gradient(ellipse 75% 45% at 65% 8%, rgba(168, 216, 185, 0.08), transparent 70%),
+    linear-gradient(to right, rgba(168, 216, 185, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(168, 216, 185, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ambient-grid-drift {
+    0%, 100% {
+      background-position: 0% 0%, 0 0, 0 0;
+    }
+    50% {
+      background-position: 100% 12%, 0 0, 0 0;
+    }
+  }
+
+  .solarpunk-grid-bg {
+    background-size: 120% 120%, 48px 48px, 48px 48px;
+    animation: ambient-grid-drift 18s ease-in-out infinite;
+  }
+}
+
+/* Native popover/navbar fallback rules per modern-web-guidance */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+/* Selected tab underline using border pseudo-element so Forced Colors Mode preserves it */
+[role="tab"] {
+  position: relative;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  border-block-end: 3px solid #a8d8b9;
+}
+
+/* Visually hidden skip-link helper */
+.skip-link:not(:focus):not(:focus-within) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

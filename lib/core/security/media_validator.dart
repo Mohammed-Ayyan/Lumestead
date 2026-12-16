@@ -142,6 +142,39 @@ class MediaValidator {
     );
   }
 
+  /// Validates a media upload targeting Google Drive (no 100 MiB Git limit;
+  /// enforces safe filename, allowed media extensions, and executable guard).
+  static MediaValidationResult validateGoogleDriveUpload({
+    required String relativePath,
+    required int sizeBytes,
+    Uint8List? magicBytes,
+  }) {
+    final issues = <MediaValidationIssue>[];
+    final normalized = normalizeRepoPath(relativePath);
+    if (normalized == null || normalized.isEmpty) {
+      issues.add(
+        relativePath.trim().isEmpty
+            ? MediaValidationIssue.emptyPath
+            : MediaValidationIssue.pathTraversal,
+      );
+      return MediaValidationResult(normalizedPath: null, issues: issues);
+    }
+    if (!isSupportedMediaPath(normalized) ||
+        (magicBytes != null && _looksLikeExecutable(magicBytes))) {
+      issues.add(MediaValidationIssue.unsupportedFormat);
+    }
+    return MediaValidationResult(
+      normalizedPath: issues.isEmpty ? normalized : null,
+      issues: issues,
+    );
+  }
+
+  static bool isOverGitHubHardLimit(int sizeBytes) =>
+      sizeBytes > AppConfig.maxUploadFileBytes;
+
+  static bool isOverGitHubSafetyThreshold(int sizeBytes) =>
+      sizeBytes > AppConfig.githubSafeLimitBytes;
+
   /// Validates a user-chosen repository folder path with explicit reasons for
   /// Windows reserved names, trailing dots/spaces, invalid slashes, length,
   /// NFC normalization, and case-insensitive collisions.

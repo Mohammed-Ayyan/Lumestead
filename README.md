@@ -31,6 +31,7 @@ Lumestead is an open-source photo and video library app that lets you browse and
 - **For Developers & Self-Hosters ([docs/dev/](docs/dev/)):**
   - [Local Setup & Doctor (`bootstrap.ps1`)](docs/dev/SETUP.md)
   - [GitHub App Registration](docs/dev/GITHUB_APP.md)
+  - [Google Drive Setup & OAuth (`GOOGLE_DRIVE.md`)](docs/dev/GOOGLE_DRIVE.md)
   - [Environment Variables & Secrets](docs/dev/ENV.md)
   - [Self-Hosting Guide (Custom App / Hosted Web Proxy)](docs/dev/SELF_HOSTING.md)
   - [Hosting Costs & Free-Tier Limits](docs/dev/COSTS.md)
