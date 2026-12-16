@@ -1,6 +1,6 @@
 export const LUMESTEAD_LINKS = {
   repo: "https://github.com/Mohammed-Ayyan/Lumestead",
-  releases: "https://github.com/Mohammed-Ayyan/Lumestead/releases",
+  releases: "https://github.com/Mohammed-Ayyan/Lumestead/releases/tag/V1",
   issues: "https://github.com/Mohammed-Ayyan/Lumestead/issues",
   discussions: "https://github.com/Mohammed-Ayyan/Lumestead/discussions",
   readme: "https://github.com/Mohammed-Ayyan/Lumestead#readme",
@@ -20,6 +20,8 @@ export const RELEASE_METADATA = {
     {
       name: "Lumestead-Setup-x64.exe",
       kind: "Windows Installer (Inno Setup)",
+      downloadUrl:
+        "https://github.com/Mohammed-Ayyan/Lumestead/releases/download/V1/Lumestead-Setup-x64.exe",
       requirements: "Windows 10 / 11 (64-bit x64), no admin privileges required",
       notes:
         "Installs to %LOCALAPPDATA%\\Lumestead, enforces a 900x600 minimum window, and retains your local Drift SQLite index on uninstall.",
@@ -27,6 +29,8 @@ export const RELEASE_METADATA = {
     {
       name: "Lumestead-windows-x64.zip",
       kind: "Portable Archive",
+      downloadUrl:
+        "https://github.com/Mohammed-Ayyan/Lumestead/releases/download/V1/Lumestead-windows-x64.zip",
       requirements: "Windows 10 / 11 (64-bit x64)",
       notes:
         "Extract anywhere and launch lumestead.exe directly without modifying system registry entries.",
@@ -36,6 +40,8 @@ export const RELEASE_METADATA = {
     {
       name: "app-arm64-v8a-release.apk",
       kind: "Recommended Split APK (64-bit ARM)",
+      downloadUrl:
+        "https://github.com/Mohammed-Ayyan/Lumestead/releases/download/V1/app-arm64-v8a-release.apk",
       requirements: "Android 7.0+ (API 24+), modern phones and tablets",
       notes:
         "Smallest footprint with hardware-accelerated libmpv playback and Android Photo Picker integration.",
@@ -43,6 +49,8 @@ export const RELEASE_METADATA = {
     {
       name: "app-release.apk",
       kind: "Universal APK",
+      downloadUrl:
+        "https://github.com/Mohammed-Ayyan/Lumestead/releases/download/V1/app-release.apk",
       requirements: "Android 7.0+ (API 24+, arm64-v8a / armeabi-v7a / x86_64)",
       notes:
         "Single package compatible across ARM and x86_64 Android devices when ABI is unknown.",

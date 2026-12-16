@@ -120,14 +120,12 @@ export function DownloadsInteractive() {
 
                     <div className="mt-6">
                       <a
-                        href={LUMESTEAD_LINKS.releases}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={artifact.downloadUrl}
+                        download={artifact.name}
                         className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-sm border border-sage bg-sage px-4 py-2.5 text-sm font-semibold text-sage-ink transition-transform hover:-translate-y-0.5 active:translate-y-[1px] active:scale-[0.99]"
                       >
                         <DownloadSimple size={18} weight="bold" aria-hidden="true" />
-                        <span>Open Releases on GitHub</span>
-                        <ArrowUpRight size={15} weight="bold" aria-hidden="true" />
+                        <span>Download {artifact.name}</span>
                       </a>
                     </div>
                   </div>
@@ -212,14 +210,12 @@ export function DownloadsInteractive() {
 
                     <div className="mt-6">
                       <a
-                        href={LUMESTEAD_LINKS.releases}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={artifact.downloadUrl}
+                        download={artifact.name}
                         className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-sm border border-sage bg-sage px-4 py-2.5 text-sm font-semibold text-sage-ink transition-transform hover:-translate-y-0.5 active:translate-y-[1px] active:scale-[0.99]"
                       >
                         <DownloadSimple size={18} weight="bold" aria-hidden="true" />
-                        <span>Open Releases on GitHub</span>
-                        <ArrowUpRight size={15} weight="bold" aria-hidden="true" />
+                        <span>Download {artifact.name}</span>
                       </a>
                     </div>
                   </div>
